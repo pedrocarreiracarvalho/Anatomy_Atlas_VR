@@ -8,11 +8,12 @@ namespace AnatomyAtlas
     /// </summary>
     public class SelectableStructure : MonoBehaviour, ISelectable
     {
-        [SerializeField] private string displayName = "Estrutura";
+        [SerializeField] private string displayName = "Structure";
         [SerializeField] private string bodySystem = "";
         [SerializeField, TextArea(2, 6)] private string description = "";
+        [SerializeField] private string partOf = "";
 
-        [Header("Destaque")]
+        [Header("Highlight")]
         [SerializeField] private Color highlightColor = new Color(1f, 0.85f, 0.35f);
         [SerializeField, Range(0f, 1f)] private float highlightStrength = 0.45f;
 
@@ -26,14 +27,16 @@ namespace AnatomyAtlas
         public string DisplayName => displayName;
         public string BodySystem => bodySystem;
         public string Description => description;
+        public string PartOf => partOf;
         public Transform Transform => transform;
 
         /// <summary>Used by the editor setup script to fill in the data.</summary>
-        public void Configure(string newName, string newSystem, string newDescription)
+        public void Configure(string newName, string newSystem, string newDescription, string newPartOf = "")
         {
             displayName = newName;
             bodySystem = newSystem;
             description = newDescription;
+            partOf = newPartOf;
         }
 
         private void Awake() => Init();

@@ -6,39 +6,81 @@ using UnityEngine;
 namespace AnatomyAtlas.EditorTools
 {
     /// <summary>
-    /// Menu "Anatomy Atlas > Criar cena de demonstração": builds a ready-to-play scene with
-    /// the first-person player and placeholder organs, so nothing has to be wired by hand.
-    /// Placeholder primitives are meant to be replaced later by real anatomical models
-    /// (e.g. Z-Anatomy / BodyParts3D) — just add SelectableStructure + a Collider to them.
+    /// Scene-building helpers shared by the demo scene and the BodyParts3D importer.
+    /// Menu "Anatomy Atlas > Create placeholder demo scene" builds a scene with placeholder organs.
     /// </summary>
     public static class AtlasSceneSetup
     {
-        private const string ScenePath = "Assets/Scenes/AtlasDemo.unity";
+        private const string DemoScenePath = "Assets/Scenes/AtlasDemo.unity";
         private const string MatFolder = "Assets/Materials";
 
-        [MenuItem("Anatomy Atlas/Criar cena de demonstração")]
+        [MenuItem("Anatomy Atlas/Create placeholder demo scene")]
         public static void CreateDemoScene()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-            // Floor
+            CreateEnvironment(includePedestal: true);
+            var player = CreatePlayer(new Vector3(0f, 1.42f, -0.45f));
+
+            // Placeholder organs, roughly in anatomical position, facing the player.
+            // The patient's right side appears on the viewer's left (-x).
+            var body = new GameObject("Corpo (placeholders)");
+            body.transform.position = new Vector3(0f, 0f, 0.4f);
+
+            AddOrgan(body.transform, "Cerebro", PrimitiveType.Sphere,
+                new Vector3(0f, 1.72f, 0f), new Vector3(0.16f, 0.13f, 0.18f), Vector3.zero,
+                new Color(0.93f, 0.74f, 0.74f), "Brain", "Nervous", OrganTexts.Brain);
+            AddOrgan(body.transform, "Pulmao_Direito", PrimitiveType.Capsule,
+                new Vector3(-0.09f, 1.38f, 0f), new Vector3(0.11f, 0.13f, 0.11f), Vector3.zero,
+                new Color(0.95f, 0.6f, 0.65f), "Right lung", "Respiratory", OrganTexts.RightLung);
+            AddOrgan(body.transform, "Pulmao_Esquerdo", PrimitiveType.Capsule,
+                new Vector3(0.09f, 1.38f, 0f), new Vector3(0.1f, 0.13f, 0.1f), Vector3.zero,
+                new Color(0.95f, 0.6f, 0.65f), "Left lung", "Respiratory", OrganTexts.LeftLung);
+            AddOrgan(body.transform, "Coracao", PrimitiveType.Sphere,
+                new Vector3(0.03f, 1.33f, -0.05f), new Vector3(0.1f, 0.12f, 0.09f), new Vector3(0f, 0f, -20f),
+                new Color(0.75f, 0.1f, 0.12f), "Heart", "Cardiovascular", OrganTexts.Heart);
+            AddOrgan(body.transform, "Figado", PrimitiveType.Cube,
+                new Vector3(-0.05f, 1.18f, -0.01f), new Vector3(0.2f, 0.08f, 0.12f), new Vector3(0f, 0f, 10f),
+                new Color(0.45f, 0.18f, 0.12f), "Liver", "Digestive", OrganTexts.Liver);
+            AddOrgan(body.transform, "Estomago", PrimitiveType.Capsule,
+                new Vector3(0.08f, 1.15f, -0.02f), new Vector3(0.07f, 0.07f, 0.07f), new Vector3(0f, 0f, 70f),
+                new Color(0.9f, 0.6f, 0.45f), "Stomach", "Digestive", OrganTexts.Stomach);
+            AddOrgan(body.transform, "Rim_Direito", PrimitiveType.Sphere,
+                new Vector3(-0.065f, 1.06f, 0.06f), new Vector3(0.05f, 0.09f, 0.04f), new Vector3(0f, 0f, -10f),
+                new Color(0.55f, 0.15f, 0.15f), "Right kidney", "Urinary", OrganTexts.RightKidney);
+            AddOrgan(body.transform, "Rim_Esquerdo", PrimitiveType.Sphere,
+                new Vector3(0.065f, 1.08f, 0.06f), new Vector3(0.05f, 0.09f, 0.04f), new Vector3(0f, 0f, 10f),
+                new Color(0.55f, 0.15f, 0.15f), "Left kidney", "Urinary", OrganTexts.LeftKidney);
+
+            SaveSceneAndAddToBuild(scene, DemoScenePath);
+            Selection.activeGameObject = player;
+            Debug.Log("[Anatomy Atlas] Scene created at " + DemoScenePath + ". Press Play to explore.");
+        }
+
+        // ---------- shared helpers ----------
+
+        public static void CreateEnvironment(bool includePedestal)
+        {
             var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
             floor.name = "Chao";
             floor.transform.localScale = new Vector3(2f, 1f, 2f);
             floor.GetComponent<Renderer>().sharedMaterial = GetMat("Mat_Chao", new Color(0.32f, 0.34f, 0.37f));
 
-            // Pedestal under the "body"
-            var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pedestal.name = "Pedestal";
-            pedestal.transform.position = new Vector3(0f, 0.45f, 0.4f);
-            pedestal.transform.localScale = new Vector3(0.45f, 0.45f, 0.45f);
-            pedestal.GetComponent<Renderer>().sharedMaterial = GetMat("Mat_Pedestal", new Color(0.85f, 0.85f, 0.88f));
+            if (includePedestal)
+            {
+                var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pedestal.name = "Pedestal";
+                pedestal.transform.position = new Vector3(0f, 0.45f, 0.4f);
+                pedestal.transform.localScale = new Vector3(0.45f, 0.45f, 0.45f);
+                pedestal.GetComponent<Renderer>().sharedMaterial = GetMat("Mat_Pedestal", new Color(0.85f, 0.85f, 0.88f));
+            }
+        }
 
-            // Player + camera
+        public static GameObject CreatePlayer(Vector3 position)
+        {
             var player = new GameObject("Player");
-            player.transform.position = new Vector3(0f, 1.42f, -0.45f);
+            player.transform.position = position;
             player.AddComponent<FirstPersonController>();
 
             var cam = Object.FindFirstObjectByType<Camera>();
@@ -54,63 +96,43 @@ namespace AnatomyAtlas.EditorTools
             cam.nearClipPlane = 0.02f;
             cam.gameObject.AddComponent<InspectMode>();
             cam.gameObject.AddComponent<InteractionRaycaster>();
+            return player;
+        }
 
-            // Placeholder organs, roughly in anatomical position, facing the player.
-            // The patient's right side appears on the viewer's left (-x).
-            var body = new GameObject("Corpo (placeholders)");
-            body.transform.position = new Vector3(0f, 0f, 0.4f);
-
-            AddOrgan(body.transform, "Cerebro", PrimitiveType.Sphere,
-                new Vector3(0f, 1.72f, 0f), new Vector3(0.16f, 0.13f, 0.18f), Vector3.zero,
-                new Color(0.93f, 0.74f, 0.74f), "Cérebro", "Nervoso",
-                "Principal órgão do sistema nervoso central. O córtex motor, no giro pré-central, planeia e executa os movimentos voluntários.");
-
-            AddOrgan(body.transform, "Pulmao_Direito", PrimitiveType.Capsule,
-                new Vector3(-0.09f, 1.38f, 0f), new Vector3(0.11f, 0.13f, 0.11f), Vector3.zero,
-                new Color(0.95f, 0.6f, 0.65f), "Pulmão direito", "Respiratório",
-                "Dividido em três lobos (superior, médio e inferior). É ligeiramente maior do que o esquerdo.");
-
-            AddOrgan(body.transform, "Pulmao_Esquerdo", PrimitiveType.Capsule,
-                new Vector3(0.09f, 1.38f, 0f), new Vector3(0.1f, 0.13f, 0.1f), Vector3.zero,
-                new Color(0.95f, 0.6f, 0.65f), "Pulmão esquerdo", "Respiratório",
-                "Tem dois lobos e uma reentrância (incisura cardíaca) que acomoda o coração.");
-
-            AddOrgan(body.transform, "Coracao", PrimitiveType.Sphere,
-                new Vector3(0.03f, 1.33f, -0.05f), new Vector3(0.1f, 0.12f, 0.09f), new Vector3(0f, 0f, -20f),
-                new Color(0.75f, 0.1f, 0.12f), "Coração", "Cardiovascular",
-                "Bomba muscular com quatro cavidades. O lado direito envia sangue para os pulmões; o esquerdo, para o resto do corpo.");
-
-            AddOrgan(body.transform, "Figado", PrimitiveType.Cube,
-                new Vector3(-0.05f, 1.18f, -0.01f), new Vector3(0.2f, 0.08f, 0.12f), new Vector3(0f, 0f, 10f),
-                new Color(0.45f, 0.18f, 0.12f), "Fígado", "Digestivo",
-                "A maior glândula do corpo. Produz bílis, armazena glicogénio e metaboliza fármacos e toxinas.");
-
-            AddOrgan(body.transform, "Estomago", PrimitiveType.Capsule,
-                new Vector3(0.08f, 1.15f, -0.02f), new Vector3(0.07f, 0.07f, 0.07f), new Vector3(0f, 0f, 70f),
-                new Color(0.9f, 0.6f, 0.45f), "Estômago", "Digestivo",
-                "Armazena e mistura os alimentos com o suco gástrico, iniciando a digestão das proteínas.");
-
-            AddOrgan(body.transform, "Rim_Direito", PrimitiveType.Sphere,
-                new Vector3(-0.065f, 1.06f, 0.06f), new Vector3(0.05f, 0.09f, 0.04f), new Vector3(0f, 0f, -10f),
-                new Color(0.55f, 0.15f, 0.15f), "Rim direito", "Urinário",
-                "Filtra o sangue e produz urina. Fica um pouco mais baixo do que o esquerdo por causa do fígado.");
-
-            AddOrgan(body.transform, "Rim_Esquerdo", PrimitiveType.Sphere,
-                new Vector3(0.065f, 1.08f, 0.06f), new Vector3(0.05f, 0.09f, 0.04f), new Vector3(0f, 0f, 10f),
-                new Color(0.55f, 0.15f, 0.15f), "Rim esquerdo", "Urinário",
-                "Cada rim tem cerca de um milhão de nefrónios, as unidades funcionais de filtração.");
-
-            // Save and add to build settings
-            EditorSceneManager.SaveScene(scene, ScenePath);
+        public static void SaveSceneAndAddToBuild(UnityEngine.SceneManagement.Scene scene, string path)
+        {
+            EditorSceneManager.SaveScene(scene, path);
             var scenes = EditorBuildSettings.scenes.ToList();
-            if (!scenes.Any(s => s.path == ScenePath))
+            if (!scenes.Any(s => s.path == path))
             {
-                scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
+                scenes.Insert(0, new EditorBuildSettingsScene(path, true));
                 EditorBuildSettings.scenes = scenes.ToArray();
             }
             AssetDatabase.SaveAssets();
-            Selection.activeGameObject = player;
-            Debug.Log("[Anatomy Atlas] Cena criada em " + ScenePath + ". Carrega em Play para explorar.");
+        }
+
+        public static Material GetMat(string name, Color color, string shaderName = "Universal Render Pipeline/Lit")
+        {
+            if (!AssetDatabase.IsValidFolder(MatFolder)) AssetDatabase.CreateFolder("Assets", "Materials");
+            string path = MatFolder + "/" + name + ".mat";
+            var shader = Shader.Find(shaderName);
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         private static void AddOrgan(Transform parent, string objectName, PrimitiveType shape,
@@ -129,24 +151,19 @@ namespace AnatomyAtlas.EditorTools
             s.Configure(displayName, system, description);
             EditorUtility.SetDirty(s);
         }
+    }
 
-        private static Material GetMat(string name, Color color)
-        {
-            if (!AssetDatabase.IsValidFolder(MatFolder)) AssetDatabase.CreateFolder("Assets", "Materials");
-            string path = MatFolder + "/" + name + ".mat";
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (mat == null)
-            {
-                var shader = Shader.Find("Universal Render Pipeline/Lit");
-                if (shader == null) shader = Shader.Find("Standard");
-                mat = new Material(shader);
-                AssetDatabase.CreateAsset(mat, path);
-            }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
-            EditorUtility.SetDirty(mat);
-            return mat;
-        }
+    /// <summary>Short descriptions shared by both scenes.</summary>
+    public static class OrganTexts
+    {
+        public const string Brain = "Main organ of the central nervous system. The primary motor cortex, in the precentral gyrus, plans and executes voluntary movement.";
+        public const string RightLung = "Divided into three lobes (superior, middle and inferior). Slightly larger than the left lung.";
+        public const string LeftLung = "Has two lobes and a cardiac notch that makes room for the heart.";
+        public const string Heart = "Four-chambered muscular pump. The right side sends blood to the lungs; the left side pumps it to the rest of the body.";
+        public const string Liver = "The largest gland in the body. Produces bile, stores glycogen and metabolises drugs and toxins.";
+        public const string Stomach = "Stores food and mixes it with gastric juice, starting the digestion of proteins.";
+        public const string RightKidney = "Filters the blood and produces urine. Sits slightly lower than the left kidney because of the liver.";
+        public const string Pancreas = "Gland with two roles: it releases digestive enzymes into the duodenum and hormones such as insulin and glucagon into the blood.";
+        public const string LeftKidney = "Each kidney contains around one million nephrons, the functional filtering units.";
     }
 }

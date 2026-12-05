@@ -1,11 +1,14 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace AnatomyAtlas
 {
     /// <summary>
-    /// Brings a selected structure in front of the camera so it can be examined.
-    /// Left drag rotates, scroll wheel zooms, Esc puts it back where it was.
+    /// Brings a selected organ in front of the camera so it can be examined.
+    /// Drag: rotate. Scroll: zoom. C: cross-section on/off. Shift+scroll or Up/Down: move the cut.
+    /// H: hide the selected part. R: show all parts. Esc: put the organ back.
+    /// Everything else is hidden while inspecting so the view (and the cut) only shows this structure.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class InspectMode : MonoBehaviour
@@ -17,9 +20,14 @@ namespace AnatomyAtlas
         [SerializeField] private float maxDistance = 2f;
         [SerializeField] private float followSharpness = 12f;
         [SerializeField] private float returnTime = 0.35f;
+        [SerializeField] private float sectionSpeed = 0.08f; // metres per second with the arrow keys
+
+        private static readonly int SectionPlaneId = Shader.PropertyToID("_SectionPlane");
+        private static readonly int SectionEnabledId = Shader.PropertyToID("_SectionEnabled");
 
         private Camera cam;
         private ISelectable current;
+        private ISelectable selectedPart;
         private Transform target;
         private Vector3 originalPos;
         private Quaternion originalRot;
@@ -29,14 +37,28 @@ namespace AnatomyAtlas
         private float returnT;
         private bool returning;
 
+        private bool sectionOn;
+        private float sectionOffset;
+        private Vector4 plane;
+
+        private readonly List<Renderer> hiddenOthers = new List<Renderer>();
+        private readonly List<GameObject> hiddenParts = new List<GameObject>();
+
         public bool IsInspecting => current != null;
+        public bool IsReturning => returning;
         public ISelectable Current => current;
+        public ISelectable SelectedPart => selectedPart;
+        public bool SectionActive => sectionOn && current != null && !returning;
+        public int HiddenPartCount => hiddenParts.Count;
 
         private void Awake()
         {
             cam = GetComponent<Camera>();
             if (controller == null) controller = GetComponentInParent<FirstPersonController>();
+            Shader.SetGlobalFloat(SectionEnabledId, 0f);
         }
+
+        private void OnDisable() => Shader.SetGlobalFloat(SectionEnabledId, 0f);
 
         public void Begin(ISelectable selectable)
         {
@@ -46,21 +68,43 @@ namespace AnatomyAtlas
             originalPos = target.position;
             originalRot = target.rotation;
             returning = false;
+            sectionOn = false;
+            sectionOffset = 0f;
 
             Bounds b = GetBounds(target);
             distance = Mathf.Clamp(b.extents.magnitude * distanceFactor, minDistance, maxDistance);
 
             selectable.SetHighlighted(false);
+            HideOtherOrgans();
             if (controller != null) controller.InputEnabled = false;
         }
 
         public void End()
         {
             if (current == null || returning) return;
+            SelectPart(null);
+            ShowAllParts();
+            sectionOn = false;
+            Shader.SetGlobalFloat(SectionEnabledId, 0f);
             returning = true;
             returnT = 0f;
             returnStartPos = target.position;
             returnStartRot = target.rotation;
+        }
+
+        /// <summary>Selects (and highlights) one part of the inspected organ. Null clears it.</summary>
+        public void SelectPart(ISelectable part)
+        {
+            if (ReferenceEquals(part, selectedPart)) return;
+            selectedPart?.SetHighlighted(false);
+            selectedPart = part;
+            selectedPart?.SetHighlighted(true);
+        }
+
+        /// <summary>True if a world point is on the removed side of the cut.</summary>
+        public bool IsClipped(Vector3 worldPoint)
+        {
+            return SectionActive && Vector3.Dot(new Vector3(plane.x, plane.y, plane.z), worldPoint) + plane.w > 0f;
         }
 
         private void Update()
@@ -76,6 +120,7 @@ namespace AnatomyAtlas
                 if (returnT >= 1f)
                 {
                     target.SetPositionAndRotation(originalPos, originalRot);
+                    ShowOtherOrgans();
                     current = null;
                     target = null;
                     returning = false;
@@ -86,34 +131,108 @@ namespace AnatomyAtlas
 
             var kb = Keyboard.current;
             var mouse = Mouse.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+
+            if (kb != null)
             {
-                End();
-                return;
+                if (kb.escapeKey.wasPressedThisFrame) { End(); return; }
+                if (kb.cKey.wasPressedThisFrame) { sectionOn = !sectionOn; sectionOffset = 0f; }
+                if (kb.hKey.wasPressedThisFrame) HideSelectedPart();
+                if (kb.rKey.wasPressedThisFrame) ShowAllParts();
+                if (sectionOn)
+                {
+                    if (kb.upArrowKey.isPressed) sectionOffset += sectionSpeed * Time.deltaTime;
+                    if (kb.downArrowKey.isPressed) sectionOffset -= sectionSpeed * Time.deltaTime;
+                }
             }
+
+            Bounds b = GetBounds(target);
 
             if (mouse != null)
             {
-                // Rotate around the structure's visual centre
+                // Rotate around the organ's visual centre
                 if (mouse.leftButton.isPressed)
                 {
                     Vector2 d = mouse.delta.ReadValue() * rotateSpeed;
-                    Vector3 c = GetBounds(target).center;
-                    target.RotateAround(c, cam.transform.up, -d.x);
-                    target.RotateAround(c, cam.transform.right, d.y);
+                    target.RotateAround(b.center, cam.transform.up, -d.x);
+                    target.RotateAround(b.center, cam.transform.right, d.y);
                 }
 
-                // Zoom (only the sign is used, so it works with any mouse/touchpad)
+                // Scroll: zoom, or move the cut while Shift is held (only the sign is used)
                 float scroll = mouse.scroll.ReadValue().y;
-                if (scroll > 0.01f) distance *= 0.9f;
-                else if (scroll < -0.01f) distance *= 1.1f;
+                bool shift = kb != null && kb.leftShiftKey.isPressed;
+                if (Mathf.Abs(scroll) > 0.01f)
+                {
+                    if (shift && sectionOn) sectionOffset += Mathf.Sign(scroll) * 0.006f;
+                    else distance *= scroll > 0f ? 0.9f : 1.1f;
+                }
                 distance = Mathf.Clamp(distance, minDistance, maxDistance);
             }
 
-            // Smoothly move the structure so its centre sits in front of the camera
+            // Smoothly move the organ so its centre sits in front of the camera
             Vector3 desiredCentre = cam.transform.position + cam.transform.forward * distance;
-            Vector3 offset = desiredCentre - GetBounds(target).center;
+            b = GetBounds(target);
+            Vector3 offset = desiredCentre - b.center;
             target.position += offset * (1f - Mathf.Exp(-followSharpness * Time.deltaTime));
+
+            UpdateSection(GetBounds(target));
+        }
+
+        private void UpdateSection(Bounds b)
+        {
+            if (!sectionOn)
+            {
+                Shader.SetGlobalFloat(SectionEnabledId, 0f);
+                return;
+            }
+            // The plane faces the camera and passes through the organ: the half nearer to you is removed.
+            float limit = b.extents.magnitude;
+            sectionOffset = Mathf.Clamp(sectionOffset, -limit, limit);
+            Vector3 n = -cam.transform.forward;
+            Vector3 point = b.center + n * sectionOffset;
+            plane = new Vector4(n.x, n.y, n.z, -Vector3.Dot(n, point));
+            Shader.SetGlobalVector(SectionPlaneId, plane);
+            Shader.SetGlobalFloat(SectionEnabledId, 1f);
+        }
+
+        private void HideSelectedPart()
+        {
+            if (selectedPart == null) return;
+            var go = selectedPart.Transform.gameObject;
+            SelectPart(null);
+            SetPartVisible(go, false);
+            hiddenParts.Add(go);
+        }
+
+        private void ShowAllParts()
+        {
+            foreach (var go in hiddenParts)
+                if (go != null) SetPartVisible(go, true);
+            hiddenParts.Clear();
+        }
+
+        private static void SetPartVisible(GameObject go, bool visible)
+        {
+            foreach (var r in go.GetComponents<Renderer>()) r.enabled = visible;
+            foreach (var c in go.GetComponents<Collider>()) c.enabled = visible;
+        }
+
+        /// <summary>Hides every other visible structure of the body, so only the inspected one is seen (and cut).</summary>
+        private void HideOtherOrgans()
+        {
+            hiddenOthers.Clear();
+            foreach (var r in target.root.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || r.transform.IsChildOf(target)) continue;
+                r.enabled = false;
+                hiddenOthers.Add(r);
+            }
+        }
+
+        private void ShowOtherOrgans()
+        {
+            foreach (var r in hiddenOthers)
+                if (r != null) r.enabled = true;
+            hiddenOthers.Clear();
         }
 
         private static Bounds GetBounds(Transform t)
