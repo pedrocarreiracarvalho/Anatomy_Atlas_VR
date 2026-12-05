@@ -1,0 +1,31 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="AtlasUI.uss" />
+    <ui:VisualElement name="root" class="atlas-root" picking-mode="Ignore">
+        <ui:VisualElement name="sidebar" class="sidebar">
+            <ui:Label text="Anatomy Atlas" class="app-title" />
+            <ui:Label text="BodyParts3D  ·  UBERON definitions" class="app-subtitle" />
+            <ui:VisualElement class="search-wrap">
+                <ui:TextField name="searchField" class="search-field" />
+                <ui:Label name="searchPlaceholder" text="Search structures…" class="search-placeholder" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:ScrollView name="results" class="results hidden" />
+            <ui:VisualElement name="systemsSection" class="systems">
+                <ui:Label text="BODY SYSTEMS" class="section-label" />
+                <ui:ScrollView name="systemList" class="systems" />
+                <ui:VisualElement class="footer-row">
+                    <ui:Button name="allButton" text="Show all" class="ghost-button" />
+                    <ui:Button name="noneButton" text="Hide all" class="ghost-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="infoCard" class="info-card hidden">
+            <ui:Label name="breadcrumb" class="breadcrumb" />
+            <ui:Label name="infoTitle" class="info-title" />
+            <ui:ScrollView name="infoScroll" class="info-scroll">
+                <ui:Label name="infoBody" class="info-body" />
+            </ui:ScrollView>
+        </ui:VisualElement>
+        <ui:VisualElement name="toolbar" class="toolbar" picking-mode="Ignore" />
+        <ui:Label name="tooltip" class="tooltip hidden" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

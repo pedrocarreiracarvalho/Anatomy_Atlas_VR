@@ -6,7 +6,8 @@ namespace AnatomyAtlas
 {
     /// <summary>
     /// Brings a selected organ in front of the camera so it can be examined.
-    /// Drag: rotate. Scroll: zoom. C: cross-section on/off. Shift+scroll or Up/Down: move the cut.
+    /// Drag: rotate. Scroll: zoom. C: cross-section on/off (the cut stays fixed to the organ while you rotate it).
+    /// V: re-align the cut with the current view. Shift+scroll or Up/Down: move the cut.
     /// H: hide the selected part. R: show all parts. Esc: put the organ back.
     /// Everything else is hidden while inspecting so the view (and the cut) only shows this structure.
     /// </summary>
@@ -40,6 +41,9 @@ namespace AnatomyAtlas
         private bool sectionOn;
         private float sectionOffset;
         private Vector4 plane;
+        // The cut is stored in the organ's local space, so it rotates together with the organ
+        private Vector3 sectionNormalLocal = Vector3.back;
+        private Vector3 sectionPointLocal;
 
         private readonly List<Renderer> hiddenOthers = new List<Renderer>();
         private readonly List<GameObject> hiddenParts = new List<GameObject>();
@@ -132,10 +136,11 @@ namespace AnatomyAtlas
             var kb = Keyboard.current;
             var mouse = Mouse.current;
 
-            if (kb != null)
+            if (kb != null && !AtlasUI.IsTyping)
             {
                 if (kb.escapeKey.wasPressedThisFrame) { End(); return; }
-                if (kb.cKey.wasPressedThisFrame) { sectionOn = !sectionOn; sectionOffset = 0f; }
+                if (kb.cKey.wasPressedThisFrame) ToggleSection();
+                if (kb.vKey.wasPressedThisFrame && sectionOn) AlignSectionToView();
                 if (kb.hKey.wasPressedThisFrame) HideSelectedPart();
                 if (kb.rKey.wasPressedThisFrame) ShowAllParts();
                 if (sectionOn)
@@ -150,7 +155,7 @@ namespace AnatomyAtlas
             if (mouse != null)
             {
                 // Rotate around the organ's visual centre
-                if (mouse.leftButton.isPressed)
+                if (mouse.leftButton.isPressed && !AtlasUI.IsPointerOverUI(mouse.position.ReadValue()))
                 {
                     Vector2 d = mouse.delta.ReadValue() * rotateSpeed;
                     target.RotateAround(b.center, cam.transform.up, -d.x);
@@ -160,7 +165,7 @@ namespace AnatomyAtlas
                 // Scroll: zoom, or move the cut while Shift is held (only the sign is used)
                 float scroll = mouse.scroll.ReadValue().y;
                 bool shift = kb != null && kb.leftShiftKey.isPressed;
-                if (Mathf.Abs(scroll) > 0.01f)
+                if (Mathf.Abs(scroll) > 0.01f && !AtlasUI.IsPointerOverUI(mouse.position.ReadValue()))
                 {
                     if (shift && sectionOn) sectionOffset += Mathf.Sign(scroll) * 0.006f;
                     else distance *= scroll > 0f ? 0.9f : 1.1f;
@@ -184,17 +189,37 @@ namespace AnatomyAtlas
                 Shader.SetGlobalFloat(SectionEnabledId, 0f);
                 return;
             }
-            // The plane faces the camera and passes through the organ: the half nearer to you is removed.
+            // Plane fixed to the organ (set by AlignSectionToView); the offset slides it along its normal.
             float limit = b.extents.magnitude;
             sectionOffset = Mathf.Clamp(sectionOffset, -limit, limit);
-            Vector3 n = -cam.transform.forward;
-            Vector3 point = b.center + n * sectionOffset;
+            Vector3 n = target.TransformDirection(sectionNormalLocal).normalized;
+            Vector3 point = target.TransformPoint(sectionPointLocal) + n * sectionOffset;
             plane = new Vector4(n.x, n.y, n.z, -Vector3.Dot(n, point));
             Shader.SetGlobalVector(SectionPlaneId, plane);
             Shader.SetGlobalFloat(SectionEnabledId, 1f);
         }
 
-        private void HideSelectedPart()
+        public void ToggleSection()
+        {
+            if (current == null || returning) return;
+            sectionOn = !sectionOn;
+            if (sectionOn) AlignSectionToView();
+        }
+
+        /// <summary>
+        /// Places the cut through the organ's centre, facing the camera (the half nearer to you is removed).
+        /// From then on the cut is fixed to the organ: rotate it to look at the cut surface from any side.
+        /// </summary>
+        public void AlignSectionToView()
+        {
+            if (current == null || target == null) return;
+            Bounds b = GetBounds(target);
+            sectionNormalLocal = target.InverseTransformDirection(-cam.transform.forward).normalized;
+            sectionPointLocal = target.InverseTransformPoint(b.center);
+            sectionOffset = 0f;
+        }
+
+        public void HideSelectedPart()
         {
             if (selectedPart == null) return;
             var go = selectedPart.Transform.gameObject;
@@ -203,7 +228,7 @@ namespace AnatomyAtlas
             hiddenParts.Add(go);
         }
 
-        private void ShowAllParts()
+        public void ShowAllParts()
         {
             foreach (var go in hiddenParts)
                 if (go != null) SetPartVisible(go, true);

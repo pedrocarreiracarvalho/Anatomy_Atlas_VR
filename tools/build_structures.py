@@ -10,8 +10,11 @@ Builds Assets/Anatomy/Data/structures.json: one entry per BodyParts3D OBJ file w
 The BodyParts3D part-of hierarchy is used where it exists (heart, lungs, liver, brain, ...);
 name rules fill the gaps (limb bones and most muscles are not under any system concept).
 
+The is-a tree (isa_element_parts.txt), when given, provides reliable type categories
+("bone organ", "muscle organ", "artery", "vein", "nerve", ...) that take priority over name rules.
+
 Usage:
-  python tools/build_structures.py <element_index.tsv> <partof_element_parts.txt> <output.json>
+  python tools/build_structures.py <element_index.tsv> <partof_element_parts.txt> <output.json> [isa_element_parts.txt]
 """
 import json, re, sys
 from collections import OrderedDict, defaultdict
@@ -42,25 +45,41 @@ MUSCLE = R(r"muscle|pectoralis|oblique|rectus|psoas|piriformis|obturator|rhomboi
            r"geniohyoid|omohyoid|sternohyoid|sternothyroid|thyrohyoid|transversus|multifidus|erector|spinalis|"
            r"longissimus|iliocostalis|semispinalis|splenius|gemellus|semitendinosus|semimembranosus|"
            r"interosseous|lumbrical|corrugator|frontalis|occipitalis|zygomaticus|risorius|mentalis|nasalis|procerus|"
-           r"depressor|elevator|constrictor")
+           r"depressor|elevator|constrictor|coccygeus|puborectalis|cricothyroid|raphe|linea alba|tendinous ring|"
+           r"conus elasticus|intertransversari|interspinales|interossei|longus colli")
 ARTERY = R(r"arter|aorta|aortic arch|\btrunk\b(?! of (left|right)? ?(coronary|hepatic|portal))|arcade|\barch\b")
 VEIN = R(r"vein|vena|venous|\bsinus\b|azygos")
 NERVOUS = R(r"nerve|plexus|ganglion|gyrus|lobule|insula|cerebr|cerebell|pons|medulla oblongata|midbrain|thalam|"
             r"hippocamp|colliculus|habenula|pineal|hypothal|tuber cinereum|internal capsule|spinal cord|"
             r"ventricle of brain|lateral ventricle|third ventricle|fourth ventricle|aqueduct|occipital lobe|"
-            r"central canal|white matter")
+            r"central canal|white matter|commissure|corpus callosum|amygdala|caudate nucleus|putamen|globus pallidus|"
+            r"fornix|geniculate|mammillary|septum of telencephalon|stria terminalis|lamina terminalis|"
+            r"interventricular foramen|interpeduncular|claustrum|nucleus accumbens|substantia nigra|red nucleus|"
+            r"subthalamic|olive|optic chiasm|optic tract")
 RESP = R(r"bronch|trachea|larynx|laryng|epiglott|lung|pleura|nasal cavity|nasopharynx")
 DIGEST = R(r"esophag|stomach|intestin|colon|duodenum|jejunum|ileum|ileocecal|rectum|anal canal|cecum|appendix|"
            r"liver|hepat|gallbladder|cystic duct|biliar|bile|pancrea|tongue|pharynx|oropharynx|gingiva|palate|"
            r"salivary|parotid|submandibular|sublingual|taenia")
-URO = R(r"kidney|ureter|urinary bladder|urethra|prostate|testis|epididym|seminal|penis|ductus deferens|ovary|uterus|vagina")
-ENDO = R(r"adrenal|suprarenal|thyroid|parathyroid|thymus|pituitary|spleen|lymph")
+URO = R(r"kidney|ureter|urinary bladder|deferent duct|urethra|prostate|testis|epididym|seminal|penis|ductus deferens|ovary|uterus|vagina")
+ENDO = R(r"adrenal|suprarenal|(?<!crico)thyroid|parathyroid|thymus|pituitary|spleen|lymph")
 SENSE = R(r"eyeball|cornea|\biris\b|\blens\b|\bretina\b|\bchoroid\b|sclera|vitreous|lacrimal|nasolacrimal|anterior chamber|"
-          r"posterior chamber|cochlea|tympanic|auricle|external ear|tarsal plate|ligament of (left |right )?lens")
-SKIN = R(r"\bskin\b|integument|hair")
+          r"posterior chamber|cochlea|tympanic|auricle|external ear|corona ciliaris|ciliary body|tarsal plate|ligament of (left |right )?lens")
+SKIN = R(r"\bskin\b|integument|hair|eyebrow|\blip\b")
+
+# is-a concepts -> system (checked in this order)
+ISA_RULES = [
+    ("laryngeal cartilage", "Respiratory"),
+    ("bone organ", "Skeletal"), ("tooth", "Skeletal"), ("cartilage organ", "Skeletal"),
+    ("intervertebral disk", "Skeletal"), ("articular disk of symphysis", "Skeletal"),
+    ("ligament organ", "Skeletal"), ("skeletal ligament", "Skeletal"),
+    ("muscle organ", "Muscular"), ("tendon", "Muscular"),
+    ("artery", "Cardiovascular"), ("vein", "Cardiovascular"),
+    ("nerve", "Nervous"), ("segment of neural tree organ", "Nervous"), ("segment of brain", "Nervous"),
+]
 
 def tissue_of(name, system):
     n = name.lower()
+    if re.search(r"tendon|cartilage|ligament|dis[ck]\b|meniscus|retinaculum|aponeurosis", n): return "Connective"
     if "cavity of" in n and system == "Cardiovascular": return "Blood"
     if re.search(r"valve|leaflet|cusp|chorda", n): return "Valve"
     if system == "Skeletal": return "Connective" if CONNECTIVE.search(n) else "Bone"
@@ -73,12 +92,13 @@ def tissue_of(name, system):
     if "white matter" in n or "internal capsule" in n: return "WhiteMatter"
     if re.search(r"ventricle|aqueduct|central canal", n) and system == "Nervous": return "CSF"
     if re.search(r"gyrus|lobule|insula|occipital lobe", n): return "Cortex"
+    if system == "Nervous" and re.search(r"nerve|ganglion|plexus", n): return "Nerve"
     if system == "Nervous": return "Nervous"
     if system == "Skin": return "Skin"
     if system == "Sense organs": return "Sense"
     return "Organ"
 
-def main(index, elements, out):
+def main(index, elements, out, isa_elements=None):
     names = OrderedDict()
     with open(index, encoding="utf-8") as f:
         next(f)
@@ -93,7 +113,20 @@ def main(index, elements, out):
             c = line.rstrip("\n").split("\t")
             if len(c) >= 3: concepts[c[1].lower()].add(c[2])
 
+    isa = defaultdict(set)
+    if isa_elements:
+        with open(isa_elements, encoding="utf-8") as f:
+            next(f)
+            for line in f:
+                c = line.rstrip("\n").split("\t")
+                if len(c) >= 3: isa[c[1].lower()].add(c[2])
+
     def in_concept(fid, concept): return fid in concepts.get(concept, ())
+
+    def isa_system(fid):
+        for concept, system in ISA_RULES:
+            if fid in isa.get(concept, ()): return system
+        return None
 
     rows, counts = [], defaultdict(int)
     for fid, name in names.items():
@@ -108,8 +141,10 @@ def main(index, elements, out):
         elif organ == "Pancreas": system = "Digestive"
         elif not n: system = "Other"
         elif SKIN.search(n) or in_concept(fid, "integument"): system = "Skin"
+        elif SENSE.search(n) and not BONE.search(n) and not re.search(r"nerve|plexus", n): system = "Sense organs"
+        elif isa_system(fid): system = isa_system(fid)
         elif BONE.search(n): system = "Skeletal"
-        elif SENSE.search(n): system = "Sense organs"
+        elif SENSE.search(n) and not re.search(r"nerve|plexus", n): system = "Sense organs"
         elif re.search(r"gallbladder", n): system = "Digestive"
         elif (in_concept(fid, "skeletal system") and not CONNECTIVE.search(n)): system = "Skeletal"
         elif CONNECTIVE.search(n): system = "Skeletal"
@@ -133,4 +168,4 @@ def main(index, elements, out):
     return rows
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

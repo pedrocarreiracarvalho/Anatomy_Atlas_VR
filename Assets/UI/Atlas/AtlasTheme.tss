@@ -1,0 +1,13 @@
+:root {
+    color: #e6e9ef;
+    font-size: 14px;
+}
+
+/* Without Unity's default theme the UIDocument root does not fill the screen by itself */
+.unity-ui-document__root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}

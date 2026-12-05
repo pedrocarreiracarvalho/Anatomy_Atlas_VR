@@ -108,3 +108,6 @@ InitTestScene*.unity*
 
 # Raw anatomy source data (download separately, see README)
 /AnatomySource/
+
+# Web build output (deployed separately to the gh-pages branch)
+/WebBuild/

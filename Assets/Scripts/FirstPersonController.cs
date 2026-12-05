@@ -50,6 +50,7 @@ namespace AnatomyAtlas
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
+            if (AtlasUI.IsTyping) { SetCursorLocked(false); return; }
 
             // Look (only while the right button is held)
             bool looking = mouse.rightButton.isPressed;

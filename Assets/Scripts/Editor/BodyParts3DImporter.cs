@@ -24,7 +24,8 @@ namespace AnatomyAtlas.EditorTools
     public static class BodyParts3DImporter
     {
         private const string SourceRel = "AnatomySource/BodyParts3D";
-        private const string ObjFolder = "partof_BP3D_4.0_obj_99";
+        // The is-a set contains every part-of file (same ids, same geometry) plus ~1000 more structures
+        private static readonly string[] ObjFolders = { "isa_BP3D_4.0_obj_99", "partof_BP3D_4.0_obj_99" };
         private const string MeshFolder = "Assets/Anatomy/Meshes";
         private const string ScenePath = "Assets/Scenes/AtlasAnatomia.unity";
         private const string SectionShader = "AnatomyAtlas/SectionLit";
@@ -32,7 +33,7 @@ namespace AnatomyAtlas.EditorTools
         private const string DefinitionsPath = "Assets/Anatomy/Data/definitions.json";
 
         // Systems that start switched off (the skin hides everything else)
-        private static readonly HashSet<string> HiddenByDefault = new HashSet<string> { "Skin", "Other" };
+        private static readonly HashSet<string> HiddenByDefault = new HashSet<string> { "Skin", "Muscular", "Other" };
 
         // ---------- JSON data ----------
 
@@ -86,6 +87,7 @@ namespace AnatomyAtlas.EditorTools
             { "CSF",         new Color(0.55f, 0.78f, 0.95f) },
             { "Cortex",      new Color(0.90f, 0.74f, 0.70f) },
             { "Nervous",     new Color(0.92f, 0.80f, 0.70f) },
+            { "Nerve",       new Color(0.96f, 0.84f, 0.36f) },
             { "Sense",       new Color(0.85f, 0.85f, 0.92f) },
             { "Skin",        new Color(0.90f, 0.72f, 0.60f) },
         };
@@ -96,7 +98,7 @@ namespace AnatomyAtlas.EditorTools
             { "Blood", "Blood-filled chamber" }, { "Valve", "Heart valve structure" },
             { "Airway", "Airway (bronchial tree)" }, { "Bile", "Bile duct" }, { "Artery", "Artery" },
             { "Vein", "Vein" }, { "WhiteMatter", "White matter" },
-            { "CSF", "Ventricular system (cerebrospinal fluid)" }, { "Cortex", "Cerebral cortex" },
+            { "CSF", "Ventricular system (cerebrospinal fluid)" }, { "Cortex", "Cerebral cortex" }, { "Nerve", "Nerve" },
         };
 
         private static Material MaterialFor(StructureEntry s, Dictionary<string, Material> cache)
@@ -148,12 +150,14 @@ namespace AnatomyAtlas.EditorTools
         public static void ImportWholeBody()
         {
             string root = Path.GetFullPath(Path.Combine(Application.dataPath, "..", SourceRel));
-            if (!Directory.Exists(Path.Combine(root, ObjFolder)))
+            string ObjFolder = ObjFolders.FirstOrDefault(f => Directory.Exists(Path.Combine(root, f)));
+            if (ObjFolder == null)
             {
                 EditorUtility.DisplayDialog("Anatomy Atlas",
-                    "BodyParts3D meshes not found in:\n" + Path.Combine(root, ObjFolder), "OK");
+                    "BodyParts3D meshes not found in:\n" + root + "\n\nExtract isa_BP3D_4.0_obj_99.zip there.", "OK");
                 return;
             }
+            Debug.Log("[Anatomy Atlas] Reading meshes from " + ObjFolder);
             var structures = LoadJson<StructureFile>(StructuresPath);
             if (structures?.structures == null)
             {
@@ -189,7 +193,6 @@ namespace AnatomyAtlas.EditorTools
             // BodyParts3D is life-size with the feet near y = 0
             var body = new GameObject("Body (BodyParts3D)");
             var toggles = body.AddComponent<SystemToggles>();
-            toggles.Inspect = player.GetComponentInChildren<InspectMode>();
 
             // Group files: same system + organ + name -> one mesh
             var groups = new Dictionary<string, List<StructureEntry>>();
@@ -236,6 +239,11 @@ namespace AnatomyAtlas.EditorTools
                 Debug.Log("[Anatomy Atlas] Import cancelled.");
                 return;
             }
+
+            // The soles of the feet are ~7 cm below z = 0 in BodyParts3D: lift the body so it stands on the floor
+            float minY = float.MaxValue;
+            foreach (var (_, data) in loaded) minY = Mathf.Min(minY, data.ComputeBounds().min.y);
+            body.transform.position = new Vector3(0f, -minY + 0.002f, 0f);
 
             // Organ pivots = centre of all their parts
             var organBounds = new Dictionary<string, Bounds>();
@@ -301,6 +309,7 @@ namespace AnatomyAtlas.EditorTools
             foreach (var sys in systems)
                 toggles.Register(sys, systemRoots[sys].gameObject, !HiddenByDefault.Contains(sys));
             EditorUtility.SetDirty(toggles);
+            AtlasSceneSetup.CreateAtlasUI(player, toggles, body.transform);
 
             AtlasSceneSetup.SaveSceneAndAddToBuild(scene, ScenePath);
             Selection.activeGameObject = player;

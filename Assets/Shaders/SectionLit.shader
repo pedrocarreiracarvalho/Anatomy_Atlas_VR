@@ -36,6 +36,11 @@ Shader "AnatomyAtlas/SectionLit"
             float4 _SectionPlane;   // xyz = normal, w = -dot(normal, pointOnPlane)
             float _SectionEnabled;
 
+            // "Atlas" lighting, set by AtlasLook (alpha = 0 when not set -> Unity ambient is used)
+            half4 _AtlasSkyColor;
+            half4 _AtlasGroundColor;
+            half4 _AtlasRimColor;
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -71,13 +76,19 @@ Shader "AnatomyAtlas/SectionLit"
                 float3 n = normalize(i.normalWS);
                 Light mainLight = GetMainLight();
                 half ndl = saturate(dot(n, mainLight.direction));
-                half3 diffuse = _BaseColor.rgb * (mainLight.color * ndl + SampleSH(n));
+
+                half3 ambient = SampleSH(n);
+                if (_AtlasSkyColor.a > 0.5)
+                    ambient = lerp(_AtlasGroundColor.rgb, _AtlasSkyColor.rgb, n.y * 0.5 + 0.5);
+
+                half3 diffuse = _BaseColor.rgb * (mainLight.color * ndl + ambient);
 
                 float3 viewDir = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 float3 h = normalize(mainLight.direction + viewDir);
                 half spec = pow(saturate(dot(n, h)), lerp(8.0, 128.0, _Smoothness)) * _Smoothness * 0.5;
+                half rim = pow(1.0 - saturate(dot(n, viewDir)), 3.0);
 
-                return half4(diffuse + mainLight.color * spec, 1.0);
+                return half4(diffuse + mainLight.color * spec + _AtlasRimColor.rgb * rim, 1.0);
             }
             ENDHLSL
         }

@@ -2,6 +2,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace AnatomyAtlas.EditorTools
 {
@@ -53,6 +54,7 @@ namespace AnatomyAtlas.EditorTools
                 new Vector3(0.065f, 1.08f, 0.06f), new Vector3(0.05f, 0.09f, 0.04f), new Vector3(0f, 0f, 10f),
                 new Color(0.55f, 0.15f, 0.15f), "Left kidney", "Urinary", OrganTexts.LeftKidney);
 
+            CreateAtlasUI(player, null, body.transform);
             SaveSceneAndAddToBuild(scene, DemoScenePath);
             Selection.activeGameObject = player;
             Debug.Log("[Anatomy Atlas] Scene created at " + DemoScenePath + ". Press Play to explore.");
@@ -62,10 +64,23 @@ namespace AnatomyAtlas.EditorTools
 
         public static void CreateEnvironment(bool includePedestal)
         {
-            var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            floor.name = "Chao";
-            floor.transform.localScale = new Vector3(2f, 1f, 2f);
-            floor.GetComponent<Renderer>().sharedMaterial = GetMat("Mat_Chao", new Color(0.32f, 0.34f, 0.37f));
+            // Dark "studio" floor disc without a collider (so it never blocks clicks)
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            floor.name = "Floor";
+            floor.transform.position = new Vector3(0f, -0.005f, 0f);
+            floor.transform.localScale = new Vector3(2.4f, 0.005f, 2.4f);
+            Object.DestroyImmediate(floor.GetComponent<Collider>());
+            floor.GetComponent<Renderer>().sharedMaterial = GetMat("Mat_Floor", new Color(0.12f, 0.13f, 0.155f));
+
+            new GameObject("Atlas Look").AddComponent<AtlasLook>();
+
+            var light = Object.FindFirstObjectByType<Light>();
+            if (light != null)
+            {
+                light.transform.rotation = Quaternion.Euler(40f, -35f, 0f);
+                light.intensity = 1.1f;
+                light.color = new Color(1f, 0.97f, 0.92f);
+            }
 
             if (includePedestal)
             {
@@ -75,6 +90,36 @@ namespace AnatomyAtlas.EditorTools
                 pedestal.transform.localScale = new Vector3(0.45f, 0.45f, 0.45f);
                 pedestal.GetComponent<Renderer>().sharedMaterial = GetMat("Mat_Pedestal", new Color(0.85f, 0.85f, 0.88f));
             }
+        }
+
+        /// <summary>Adds the UI Toolkit atlas interface (sidebar, info card, toolbar) to the scene.</summary>
+        public static void CreateAtlasUI(GameObject player, SystemToggles toggles, Transform body)
+        {
+            const string folder = "Assets/UI/Atlas";
+            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(folder + "/AtlasUI.uxml");
+            var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(folder + "/AtlasTheme.tss");
+            if (uxml == null) Debug.LogWarning("[Anatomy Atlas] " + folder + "/AtlasUI.uxml not found.");
+
+            string psPath = folder + "/AtlasPanelSettings.asset";
+            var ps = AssetDatabase.LoadAssetAtPath<PanelSettings>(psPath);
+            if (ps == null)
+            {
+                ps = ScriptableObject.CreateInstance<PanelSettings>();
+                ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                ps.referenceResolution = new Vector2Int(1920, 1080);
+                ps.match = 0.5f;
+                AssetDatabase.CreateAsset(ps, psPath);
+            }
+            if (theme != null) ps.themeStyleSheet = theme;
+            EditorUtility.SetDirty(ps);
+
+            var go = new GameObject("Atlas UI");
+            var doc = go.AddComponent<UIDocument>();
+            doc.panelSettings = ps;
+            doc.visualTreeAsset = uxml;
+            var ui = go.AddComponent<AtlasUI>();
+            ui.Configure(player.GetComponentInChildren<InspectMode>(), player.GetComponentInChildren<InteractionRaycaster>(), toggles, body);
+            EditorUtility.SetDirty(ui);
         }
 
         public static GameObject CreatePlayer(Vector3 position)

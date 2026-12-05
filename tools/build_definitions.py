@@ -46,7 +46,8 @@ def parse_obo(path):
             m = re.match(r'"((?:[^"\\]|\\.)*)"\s+EXACT', val)
             if m: cur["syn"].append(m.group(1))
         elif key == "is_obsolete" and val == "true": cur["obsolete"] = True
-    terms = [t for t in terms if t["id"] and t["id"].startswith("UBERON:") and not t["obsolete"] and t["def"]]
+    terms = [t for t in terms if t["id"] and t["id"].startswith("UBERON:") and not t["obsolete"] and t["def"]
+             and not t["def"].lower().startswith("missing definition")]
     return terms, version
 
 def clean_definition(d):
@@ -59,6 +60,12 @@ def clean_definition(d):
 
 def norm(s):
     return re.sub(r"\s+", " ", s.lower().strip())
+
+# Auto-generated definitions such as "A putamen that is part of a left cerebral hemisphere."
+GENERIC = re.compile(r"^an? [^.]{0,80}? that (is|are) (part of|located in|in) [^.]*\.?$", re.I)
+
+def generic(t):
+    return bool(GENERIC.match(t["def"].strip()))
 
 LAT = re.compile(r"\b(left|right)\b\s*")
 
@@ -122,10 +129,11 @@ def main(obo, index, out, parts_list=None):
     result, counts = OrderedDict(), {"fma": 0, "name": 0, "unlateral": 0, "category": 0, "parent": 0, "none": 0}
     for name, fma in structures.items():
         entry = None
-        t = by_fma.get(fma)
-        if t: entry = (t, "fma")
-        elif by_name.get(norm(name)): entry = (by_name[norm(name)], "name")
-        elif by_name.get(unlateral(name)): entry = (by_name[unlateral(name)], "unlateral")
+        # direct candidates; prefer one whose definition is not an auto-generated "An X that is part of Y"
+        direct = [(by_fma.get(fma), "fma"), (by_name.get(norm(name)), "name"), (by_name.get(unlateral(name)), "unlateral")]
+        direct = [(t, how) for t, how in direct if t]
+        if direct:
+            entry = next(((t, how) for t, how in direct if not generic(t)), direct[0])
         elif category(name, CATEGORY_FIRST): entry = (category(name, CATEGORY_FIRST), "category")
         else:
             # walk "... of X" from the shortest prefix removal: "diagonal branch of anterior ... artery"
