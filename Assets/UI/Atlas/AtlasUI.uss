@@ -528,6 +528,10 @@
 
 .chat-messages {
     flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    overflow: hidden;
+    margin-bottom: 6px;
 }
 
 .chat-msg {
@@ -580,6 +584,9 @@
 .chat-send {
     margin: 0 0 0 6px;
     padding: 0 14px;
+    min-width: 70px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
     background-color: var(--accent);
     border-width: 0;
     border-radius: 7px;

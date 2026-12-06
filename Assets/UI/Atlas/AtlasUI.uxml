@@ -35,9 +35,7 @@
                 <ui:Button name="chatCloseButton" text="Close" class="chat-header-button" />
             </ui:VisualElement>
             <ui:VisualElement name="chatSettings" class="chat-settings hidden">
-                <ui:Label text="Provider" class="field-label" />
-                <ui:VisualElement name="chatProviders" class="provider-row" />
-                <ui:Label text="API key" class="field-label" />
+                <ui:Label text="Google Gemini API key" class="field-label" />
                 <ui:TextField name="chatKeyField" class="chat-field" />
                 <ui:Label name="chatKeyHint" class="chat-note" />
                 <ui:Label text="Model" class="field-label" />
@@ -46,7 +44,7 @@
                     <ui:VisualElement class="system-check" />
                     <ui:Label text="Remember the key on this device" class="remember-label" />
                 </ui:VisualElement>
-                <ui:Label text="Your key is only sent from this browser to the provider, but anyone with access to this browser could read it. Use a key with a spending limit, and untick Remember on shared computers." class="chat-note" />
+                <ui:Label text="Your key is only sent from this browser to Google, but anyone with access to this browser could read it. Use a key with a spending limit, and untick Remember on shared computers." class="chat-note" />
                 <ui:Button name="chatSaveButton" text="Save" class="ghost-button chat-save" />
             </ui:VisualElement>
             <ui:ScrollView name="chatMessages" class="chat-messages" />

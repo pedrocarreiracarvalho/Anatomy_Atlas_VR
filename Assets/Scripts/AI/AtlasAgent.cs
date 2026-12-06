@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -27,7 +28,9 @@ namespace AnatomyAtlas
 
         public static string DefaultModel(Provider p) => p switch
         {
-            Provider.Gemini => "gemini-3.8-flash",
+            // Alias that always points to Google's current Flash-Lite model (fast, on the free tier).
+            // gemini-3.8-flash was seen to hang on free-tier keys.
+            Provider.Gemini => "gemini-flash-lite-latest",
             Provider.OpenRouter => "openrouter/free",
             _ => "claude-haiku-5-5"
         };
@@ -41,7 +44,7 @@ namespace AnatomyAtlas
 
         public static string KeyHint(Provider p) => p switch
         {
-            Provider.Gemini => "Free key: aistudio.google.com → Get API key",
+            Provider.Gemini => "Get a free key at aistudio.google.com → Get API key (no credit card needed).",
             Provider.OpenRouter => "Key: openrouter.ai → Keys. Free models end in :free",
             _ => "Key: console.anthropic.com (paid, usage-based)"
         };
@@ -135,9 +138,12 @@ namespace AnatomyAtlas
             {
                 keys[p] = PlayerPrefs.GetString(KeyPrefFor(p), "");
                 models[p] = PlayerPrefs.GetString(ModelPrefFor(p), DefaultModel(p));
+                if (p == Provider.Gemini && models[p] == "gemini-3.8-flash") models[p] = DefaultModel(p); // old default
                 if (keys[p].Length > 0) RememberKey = true;
             }
-            provider = (Provider)Mathf.Clamp(PlayerPrefs.GetInt(ProviderPref, 0), 0, 2);
+            // Only Google Gemini is offered in the interface (free key, easiest to set up).
+            // The Anthropic/OpenRouter code paths are kept so they can be re-enabled later.
+            provider = Provider.Gemini;
         }
 
         private static string KeyPrefFor(Provider p) => "AnatomyAtlas.ApiKey." + p;
@@ -171,6 +177,7 @@ namespace AnatomyAtlas
             }
             MessageAdded?.Invoke("user", text);
             AppendUser(StateSummary() + "\n\n" + text);
+            Debug.Log("[Atlas AI] Sending with " + provider + " / model " + Model);
             StartCoroutine(Run());
         }
 
@@ -187,13 +194,17 @@ namespace AnatomyAtlas
 
             for (int step = 0; step < MaxSteps; step++)
             {
-                var req = BuildRequest();
-                yield return req.SendWebRequest();
+                BuildRequest(out string url, out Dictionary<string, string> headers, out string json);
+                Debug.Log($"[Atlas AI] {provider} request {step + 1} → {url}");
+                float t0 = Time.realtimeSinceStartup;
+                var http = new HttpResult();
+                yield return Post(url, headers, json, http);
+                Debug.Log($"[Atlas AI] {provider} response: HTTP {http.Code} in {Time.realtimeSinceStartup - t0:F1}s");
 
-                if (req.result != UnityWebRequest.Result.Success)
+                if (!http.Ok)
                 {
-                    MessageAdded?.Invoke("error", ErrorText(req));
-                    req.Dispose();
+                    Debug.LogWarning("[Atlas AI] " + http.Error + "\n" + http.Body);
+                    MessageAdded?.Invoke("error", ErrorText(http));
                     Rollback();
                     Busy = false;
                     yield break;
@@ -203,18 +214,16 @@ namespace AnatomyAtlas
                 List<ToolCall> calls;
                 try
                 {
-                    var resp = JObject.Parse(req.downloadHandler.text);
-                    ParseResponse(resp, out text, out calls);
+                    ParseResponse(JObject.Parse(http.Body), out text, out calls);
                 }
                 catch (Exception e)
                 {
+                    Debug.LogWarning("[Atlas AI] Could not parse answer: " + e + "\n" + http.Body);
                     MessageAdded?.Invoke("error", "Could not read the answer: " + e.Message);
-                    req.Dispose();
                     Rollback();
                     Busy = false;
                     yield break;
                 }
-                req.Dispose();
 
                 if (!string.IsNullOrWhiteSpace(text)) MessageAdded?.Invoke("assistant", text.Trim());
                 if (calls.Count == 0) break;
@@ -264,9 +273,8 @@ namespace AnatomyAtlas
             }
         }
 
-        private UnityWebRequest BuildRequest()
+        private void BuildRequest(out string url, out Dictionary<string, string> headers, out string json)
         {
-            string url;
             JObject body;
             switch (provider)
             {
@@ -308,29 +316,93 @@ namespace AnatomyAtlas
                     break;
             }
 
-            var req = new UnityWebRequest(url, "POST")
-            {
-                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body.ToString(Newtonsoft.Json.Formatting.None))),
-                downloadHandler = new DownloadHandlerBuffer()
-            };
-            req.SetRequestHeader("content-type", "application/json");
+            json = body.ToString(Newtonsoft.Json.Formatting.None);
+            headers = new Dictionary<string, string>();
             string key = ApiKey.Trim();
             switch (provider)
             {
                 case Provider.Gemini:
-                    req.SetRequestHeader("x-goog-api-key", key);
+                    headers["x-goog-api-key"] = key;
                     break;
                 case Provider.OpenRouter:
-                    req.SetRequestHeader("Authorization", "Bearer " + key);
-                    req.SetRequestHeader("X-Title", "Anatomy Atlas");
+                    headers["Authorization"] = "Bearer " + key;
+                    headers["X-Title"] = "Anatomy Atlas";
                     break;
                 default:
-                    req.SetRequestHeader("x-api-key", key);
-                    req.SetRequestHeader("anthropic-version", "2023-06-01");
-                    req.SetRequestHeader("anthropic-dangerous-direct-browser-access", "true");
+                    headers["x-api-key"] = key;
+                    headers["anthropic-version"] = "2023-06-01";
+                    headers["anthropic-dangerous-direct-browser-access"] = "true";
                     break;
             }
-            return req;
+        }
+
+        // ---------- HTTP ----------
+
+        private sealed class HttpResult
+        {
+            public bool Ok;
+            public long Code;
+            public string Body = "";
+            public string Error = "";
+            public bool Timeout;
+        }
+
+        private static readonly System.Net.Http.HttpClient Client =
+            new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(90) };
+
+        /// <summary>
+        /// POSTs JSON. In the browser (WebGL) this goes through UnityWebRequest, i.e. the browser's fetch.
+        /// In the Editor/desktop it uses .NET's HttpClient, because UnityWebRequest in the Windows Editor
+        /// was seen to send the request but never deliver the response.
+        /// </summary>
+        private IEnumerator Post(string url, Dictionary<string, string> headers, string json, HttpResult result)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            var req = new UnityWebRequest(url, "POST")
+            {
+                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json)),
+                downloadHandler = new DownloadHandlerBuffer(),
+                timeout = 90
+            };
+            req.SetRequestHeader("content-type", "application/json");
+            foreach (var h in headers) req.SetRequestHeader(h.Key, h.Value);
+            yield return req.SendWebRequest();
+            result.Code = req.responseCode;
+            result.Body = req.downloadHandler?.text ?? "";
+            result.Ok = req.result == UnityWebRequest.Result.Success;
+            result.Error = req.error ?? "";
+            result.Timeout = !result.Ok && result.Error.ToLowerInvariant().Contains("timeout");
+            req.Dispose();
+#else
+            var message = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, url)
+            {
+                Content = new System.Net.Http.StringContent(json, Encoding.UTF8, "application/json")
+            };
+            foreach (var h in headers) message.Headers.TryAddWithoutValidation(h.Key, h.Value);
+
+            var task = System.Threading.Tasks.Task.Run(async () =>
+            {
+                using var response = await Client.SendAsync(message);
+                string body = await response.Content.ReadAsStringAsync();
+                return ((long)response.StatusCode, response.IsSuccessStatusCode, body);
+            });
+            while (!task.IsCompleted) yield return null;
+
+            if (task.IsFaulted || task.IsCanceled)
+            {
+                var ex = task.Exception?.GetBaseException();
+                result.Ok = false;
+                result.Timeout = task.IsCanceled || ex is TaskCanceledException;
+                result.Error = result.Timeout ? "timeout" : (ex?.Message ?? "request failed");
+            }
+            else
+            {
+                result.Code = task.Result.Item1;
+                result.Ok = task.Result.Item2;
+                result.Body = task.Result.Item3 ?? "";
+                result.Error = result.Ok ? "" : "HTTP " + result.Code;
+            }
+#endif
         }
 
         private void ParseResponse(JObject resp, out string text, out List<ToolCall> calls)
@@ -442,18 +514,19 @@ namespace AnatomyAtlas
                 history.RemoveAt(history.Count - 1);
         }
 
-        private static string ErrorText(UnityWebRequest req)
+        private static string ErrorText(HttpResult r)
         {
-            if (req.responseCode == 401 || req.responseCode == 403) return "The API key was rejected. Check it in Settings.";
-            if (req.responseCode == 429) return "Rate limit or credit limit reached. Try again later.";
-            string msg = req.error;
+            if (r.Timeout) return "No answer in time. The provider may be busy, or the model name may be wrong.";
+            if (r.Code == 401 || r.Code == 403) return "The API key was rejected. Check it in Settings.";
+            if (r.Code == 429) return "Rate limit or quota reached. Wait a minute and try again.";
+            string msg = r.Error;
             try
             {
-                var j = JObject.Parse(req.downloadHandler?.text ?? "");
+                var j = JObject.Parse(r.Body);
                 msg = (string)j["error"]?["message"] ?? msg;
             }
             catch { /* not JSON */ }
-            return "Request failed (" + req.responseCode + "): " + msg;
+            return "Request failed" + (r.Code > 0 ? " (" + r.Code + ")" : "") + ": " + msg;
         }
 
         private string StateSummary()

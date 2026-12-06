@@ -18,7 +18,7 @@ with touch controls; the first load can take a little while.
 - **Inspect** a structure: it comes to the front so you can rotate it and zoom in, with its definition next to it.
 - **Select sub-structures** inside organs: heart valves, papillary muscles, coronary arteries, the gyri of the brain, the bronchial tree, and more.
 - **Cut organs open** with a cross-section that stays fixed to the organ while you turn it around, and hide parts to peel it layer by layer.
-- **Ask the AI tutor** (with your own API key: Google Gemini and OpenRouter have free options, or Anthropic Claude): it answers anatomy questions and shows what it explains, opening, highlighting and cutting structures in the 3D model.
+- **Ask the AI tutor** (with a free Google Gemini API key): it answers anatomy questions and shows what it explains, opening, highlighting and cutting structures in the 3D model.
 
 ![Muscular system](docs/images/muscular.png)
 
@@ -66,23 +66,20 @@ side panel folds away behind the **Menu** button and the information card moves 
 
 ## AI tutor
 
-Click **Ask AI**, open **Settings**, choose a provider and paste your API key:
+1. Get a free API key at [Google AI Studio](https://aistudio.google.com/) → *Get API key* (no credit card needed).
+2. In the atlas, click **Ask AI** → **Settings**, paste the key and click **Save**.
+3. Ask things like *"Show me the valves of the heart"*, *"Which muscles flex the elbow?"* or
+   *"Where is the motor cortex?"*: the tutor answers and drives the atlas (search, show, highlight,
+   body systems, cross-section).
 
-| Provider | Cost | Get a key |
-|---|---|---|
-| Google Gemini | Free tier available | [Google AI Studio](https://aistudio.google.com/) → *Get API key* |
-| OpenRouter | Free models available (`openrouter/free` or models ending in `:free`) | [openrouter.ai/keys](https://openrouter.ai/settings/keys) |
-| Anthropic Claude | Paid, usage-based | [console.anthropic.com](https://console.anthropic.com/) |
+The default model is `gemini-flash-lite-latest` (fast, on the free tier); you can change it in Settings,
+for example to `gemini-flash-latest` for more detailed answers.
 
-Then ask things like *"Show me the valves of the heart"*, *"Which muscles flex the elbow?"* or
-*"Where is the motor cortex?"*: the tutor answers and drives the atlas (search, show, highlight,
-body systems, cross-section). You can change the model for each provider in Settings.
-
-- The key is sent only from your browser to the provider you chose, never to any other server.
-- Anyone with access to your browser could read the key: use a key with a spending limit, and leave
-  *Remember the key on this device* unticked on shared computers.
-- Free tiers have rate limits, and some free models are less reliable at using the atlas tools.
-  On Google's free tier, prompts may be used to improve Google's products.
+- The key is sent only from your browser to Google, never to any other server.
+- Anyone with access to your browser could read the key: leave *Remember the key on this device*
+  unticked on shared computers.
+- The free tier has rate limits (a question can use several requests), and on the free tier prompts
+  may be used to improve Google's products.
 - The tutor is for learning anatomy, not for medical advice.
 
 ## Credits

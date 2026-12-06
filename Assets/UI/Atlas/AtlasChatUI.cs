@@ -61,7 +61,7 @@ namespace AnatomyAtlas
 
             agent.MessageAdded += AddMessage;
 
-            BuildProviderButtons();
+            if (providerRow != null) BuildProviderButtons();
             ShowProviderSettings();
             SetRemember(agent.RememberKey);
             AddWelcome();
@@ -157,9 +157,22 @@ namespace AnatomyAtlas
                 "Try: \"Show me the valves of the heart\", \"Which muscles flex the elbow?\" or \"Where is the motor cortex?\"");
         }
 
+        private static string Escape(string text) => text.Replace("<", "\u2039").Replace(">", "\u203A");
+
+        /// <summary>Turns the bits of Markdown models often use (**bold**, bullet lists) into UI Toolkit rich text.</summary>
+        private static string FormatMarkdown(string text)
+        {
+            string s = Escape(text);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\*\*(.+?)\*\*", "<b>$1</b>");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?m)^\s*[\*\-]\s+", "• ");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?m)^#{1,6}\s*(.+)$", "<b>$1</b>");
+            return s;
+        }
+
         private void AddMessage(string role, string text)
         {
-            var label = new Label(text);
+            var label = new Label(role == "assistant" ? FormatMarkdown(text) : Escape(text));
+            label.enableRichText = true;
             label.AddToClassList("chat-msg");
             label.AddToClassList("chat-msg--" + role);
             label.selection.isSelectable = true;
