@@ -6,8 +6,8 @@ namespace AnatomyAtlas
 {
     /// <summary>
     /// Mouse interaction for desktop.
-    /// Browsing: hover highlights a whole organ, click opens it in InspectMode.
-    /// Inspecting: hover highlights a part of that organ, click (without dragging) selects it.
+    /// Works with a mouse and with touch (Pointer). Browsing: hover highlights a structure, click/tap opens it
+    /// in InspectMode. Inspecting: click/tap (without dragging) selects a part of the organ.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class InteractionRaycaster : MonoBehaviour
@@ -15,12 +15,13 @@ namespace AnatomyAtlas
         [SerializeField] private float maxDistance = 30f;
         [SerializeField] private LayerMask layers = ~0;
         [SerializeField] private InspectMode inspect;
-        [SerializeField] private float clickMaxDragPixels = 6f;
 
         private Camera cam;
         private ISelectable hovered;
         private Vector2 pressPos;
-        private bool pressedWhileInspecting;
+        private Vector2 lastPos;
+        private bool pressValid;
+        private bool multiTouch;
         private readonly RaycastHit[] hits = new RaycastHit[32];
 
         /// <summary>The structure currently under the mouse (shown as a tooltip by AtlasUI).</summary>
@@ -34,48 +35,47 @@ namespace AnatomyAtlas
 
         private void Update()
         {
-            var mouse = Mouse.current;
-            if (mouse == null || inspect == null) return;
+            var pointer = Pointer.current;
+            if (pointer == null || inspect == null) return;
 
             bool inspecting = inspect.IsInspecting;
             bool interactive = !inspecting || !inspect.IsReturning;
-            Vector2 screenPoint = Cursor.lockState == CursorLockMode.Locked
-                ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)
-                : mouse.position.ReadValue();
+            bool touch = pointer is Touchscreen;
+            Vector2 screenPoint = pointer.position.ReadValue();
+            bool overUI = AtlasUI.IsPointerOverUI(screenPoint);
 
-            bool overPanel = AtlasUI.IsPointerOverUI(screenPoint);
-            SetHover(interactive && !overPanel ? Pick(screenPoint, inspecting) : null);
+            // Hover highlight + tooltip only with a mouse (a finger has no hover)
+            if (!touch) SetHover(interactive && !overUI ? Pick(screenPoint, inspecting) : null);
+            else if (!pointer.press.isPressed) SetHover(null);
 
-            if (!inspecting)
-            {
-                if (hovered != null && mouse.leftButton.wasPressedThisFrame && !mouse.rightButton.isPressed)
-                {
-                    var organ = hovered;
-                    SetHover(null);
-                    pressedWhileInspecting = false;
-                    inspect.Begin(organ);
-                }
-                return;
-            }
-
-            if (!interactive) return;
-
-            // Click = press and release without dragging (dragging rotates the organ)
-            if (mouse.leftButton.wasPressedThisFrame)
+            // Click/tap = press and release without dragging (dragging orbits or rotates)
+            if (pointer.press.wasPressedThisFrame)
             {
                 pressPos = screenPoint;
-                pressedWhileInspecting = !overPanel; // clicks on the UI (e.g. toolbar buttons) are not scene clicks
+                pressValid = !overUI && !(Mouse.current != null && Mouse.current.rightButton.isPressed);
+                multiTouch = false;
             }
-            if (mouse.leftButton.wasReleasedThisFrame && pressedWhileInspecting)
+            if (pointer.press.isPressed)
             {
-                pressedWhileInspecting = false;
-                if ((screenPoint - pressPos).magnitude <= clickMaxDragPixels)
-                {
-                    var part = hovered;
-                    SetHover(null);
-                    // Clicking the selected part again, or empty space, clears the selection
-                    inspect.SelectPart(ReferenceEquals(part, inspect.SelectedPart) ? null : part);
-                }
+                if (PointerInput.TouchCount > 1) multiTouch = true;
+                lastPos = screenPoint;
+            }
+            if (!pointer.press.wasReleasedThisFrame || !pressValid) return;
+            pressValid = false;
+
+            Vector2 releasePos = touch ? lastPos : screenPoint;
+            if (multiTouch || !interactive || (releasePos - pressPos).magnitude > PointerInput.DragThreshold) return;
+
+            var target = Pick(releasePos, inspecting);
+            SetHover(null);
+            if (!inspecting)
+            {
+                if (target != null) inspect.Begin(target);
+            }
+            else
+            {
+                // Clicking the selected part again, or empty space, clears the selection
+                inspect.SelectPart(ReferenceEquals(target, inspect.SelectedPart) ? null : target);
             }
         }
 

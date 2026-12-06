@@ -38,6 +38,7 @@ namespace AnatomyAtlas
         private float returnT;
         private bool returning;
 
+        private bool rotateFromUI;
         private bool sectionOn;
         private float sectionOffset;
         private Vector4 plane;
@@ -152,16 +153,29 @@ namespace AnatomyAtlas
 
             Bounds b = GetBounds(target);
 
+            var pointer = Pointer.current;
+            int touches = PointerInput.TouchCount;
+            if (touches >= 2)
+            {
+                // Pinch to zoom
+                if (PointerInput.Pinch(out float scale, out _))
+                    distance = Mathf.Clamp(distance / scale, minDistance, maxDistance);
+            }
+            else if (pointer != null && pointer.press.isPressed)
+            {
+                if (pointer.press.wasPressedThisFrame) rotateFromUI = AtlasUI.IsPointerOverUI(pointer.position.ReadValue());
+                if (!rotateFromUI)
+                {
+                    // Rotate around the structure's visual centre
+                    Vector2 d = pointer.delta.ReadValue() * rotateSpeed;
+                    Vector3 c = GetBounds(target).center;
+                    target.RotateAround(c, cam.transform.up, -d.x);
+                    target.RotateAround(c, cam.transform.right, d.y);
+                }
+            }
+
             if (mouse != null)
             {
-                // Rotate around the organ's visual centre
-                if (mouse.leftButton.isPressed && !AtlasUI.IsPointerOverUI(mouse.position.ReadValue()))
-                {
-                    Vector2 d = mouse.delta.ReadValue() * rotateSpeed;
-                    target.RotateAround(b.center, cam.transform.up, -d.x);
-                    target.RotateAround(b.center, cam.transform.right, d.y);
-                }
-
                 // Scroll: zoom, or move the cut while Shift is held (only the sign is used)
                 float scroll = mouse.scroll.ReadValue().y;
                 bool shift = kb != null && kb.leftShiftKey.isPressed;
@@ -170,8 +184,8 @@ namespace AnatomyAtlas
                     if (shift && sectionOn) sectionOffset += Mathf.Sign(scroll) * 0.006f;
                     else distance *= scroll > 0f ? 0.9f : 1.1f;
                 }
-                distance = Mathf.Clamp(distance, minDistance, maxDistance);
             }
+            distance = Mathf.Clamp(distance, minDistance, maxDistance);
 
             // Smoothly move the organ so its centre sits in front of the camera
             Vector3 desiredCentre = cam.transform.position + cam.transform.forward * distance;
@@ -217,6 +231,12 @@ namespace AnatomyAtlas
             sectionNormalLocal = target.InverseTransformDirection(-cam.transform.forward).normalized;
             sectionPointLocal = target.InverseTransformPoint(b.center);
             sectionOffset = 0f;
+        }
+
+        /// <summary>Slides the cut along its normal (used by the on-screen buttons on touch devices).</summary>
+        public void NudgeSection(float metres)
+        {
+            if (sectionOn) sectionOffset += metres;
         }
 
         public void HideSelectedPart()

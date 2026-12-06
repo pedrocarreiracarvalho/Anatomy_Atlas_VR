@@ -1,0 +1,4 @@
+<linker>
+  <!-- Keep Newtonsoft.Json intact in IL2CPP/WebGL builds (used by the AI tutor) -->
+  <assembly fullname="Newtonsoft.Json" preserve="all" />
+</linker>

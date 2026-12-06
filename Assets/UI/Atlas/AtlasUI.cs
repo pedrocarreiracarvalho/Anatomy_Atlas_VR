@@ -22,7 +22,7 @@ namespace AnatomyAtlas
 
         private static AtlasUI instance;
 
-        private VisualElement root, infoCard, toolbar, systemList, systemsSection;
+        private VisualElement root, atlasRoot, infoCard, toolbar, systemList, systemsSection;
         private ScrollView results, infoScroll;
         private Label breadcrumb, infoTitle, infoBody, tooltip, placeholder;
         private TextField search;
@@ -34,8 +34,16 @@ namespace AnatomyAtlas
         private int toolbarState = -1;
         private SelectableStructure pendingFocus;
 
-        /// <summary>True while the user is typing in the search box (camera keys are ignored).</summary>
-        public static bool IsTyping => instance != null && instance.searchFocused;
+        /// <summary>True while the user is typing in any text field (camera keys are ignored).</summary>
+        public static bool IsTyping => instance != null && instance.AnyTextFieldFocused();
+
+        private bool AnyTextFieldFocused()
+        {
+            var focused = root?.panel?.focusController?.focusedElement as VisualElement;
+            for (var e = focused; e != null; e = e.parent)
+                if (e is TextField) return true;
+            return false;
+        }
 
         /// <summary>True if a screen point (Input System coordinates, origin bottom-left) is over the UI.</summary>
         public static bool IsPointerOverUI(Vector2 screenPoint)
@@ -53,6 +61,23 @@ namespace AnatomyAtlas
             raycaster = ray;
             systems = toggles;
             body = bodyRoot;
+        }
+
+        private void Awake()
+        {
+            // Scale the UI by screen density, so it is readable on high-DPI phones and laptops
+            var doc = GetComponent<UIDocument>();
+            if (doc.panelSettings != null)
+            {
+                var ps = Instantiate(doc.panelSettings);
+                float dpi = Screen.dpi;
+                float scale = dpi > 0f
+                    ? dpi / 96f
+                    : (Application.isMobilePlatform ? Mathf.Min(Screen.width, Screen.height) / 400f : 1f);
+                ps.scaleMode = PanelScaleMode.ConstantPixelSize;
+                ps.scale = Mathf.Clamp(scale, 1f, 4f);
+                doc.panelSettings = ps;
+            }
         }
 
         private void OnEnable() => instance = this;
@@ -106,7 +131,7 @@ namespace AnatomyAtlas
             }, TrickleDown.TrickleDown);
             root.RegisterCallback<NavigationSubmitEvent>(e =>
             {
-                if (!searchFocused) { e.StopImmediatePropagation(); root.focusController?.IgnoreEvent(e); }
+                if (!AnyTextFieldFocused()) { e.StopImmediatePropagation(); root.focusController?.IgnoreEvent(e); }
             }, TrickleDown.TrickleDown);
 
             search.RegisterValueChangedCallback(e => OnSearch(e.newValue));
@@ -120,8 +145,20 @@ namespace AnatomyAtlas
             root.Q<Button>("allButton").clicked += () => { systems?.SetAll(true); RefreshSystemRows(); };
             root.Q<Button>("noneButton").clicked += () => { systems?.SetAll(false); RefreshSystemRows(); };
 
+            atlasRoot = root.Q("root");
+            root.Q<Button>("menuButton").clicked += () => atlasRoot.ToggleInClassList("sidebar-open");
+            atlasRoot.RegisterCallback<GeometryChangedEvent>(_ => UpdateCompact());
+
             if (body != null) all = body.GetComponentsInChildren<SelectableStructure>(true).ToList();
             BuildSystems();
+
+            // AI tutor (added at runtime, so existing scenes need no changes)
+            var agent = GetComponent<AtlasAgent>();
+            if (agent == null) agent = gameObject.AddComponent<AtlasAgent>();
+            agent.Init(this, inspect, systems, all);
+            var chat = GetComponent<AtlasChatUI>();
+            if (chat == null) chat = gameObject.AddComponent<AtlasChatUI>();
+            chat.Init(root, atlasRoot, agent);
         }
 
         private void Update()
@@ -139,10 +176,10 @@ namespace AnatomyAtlas
             if (kb != null && !searchFocused && kb.fKey.wasPressedThisFrame && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed))
                 search.Focus();
 
-            // Clicking in the 3D view takes the keyboard away from the search box
-            var mouse = Mouse.current;
-            if (searchFocused && mouse != null && mouse.leftButton.wasPressedThisFrame && !IsPointerOverUI(mouse.position.ReadValue()))
-                search.Blur();
+            // Clicking/tapping in the 3D view takes the keyboard away from text fields
+            var pointer = Pointer.current;
+            if (pointer != null && pointer.press.wasPressedThisFrame && AnyTextFieldFocused() && !IsPointerOverUI(pointer.position.ReadValue()))
+                (root.panel.focusController.focusedElement as Focusable)?.Blur();
 
             // While there is a search query, the results take the place of the systems list
             bool searching = !string.IsNullOrWhiteSpace(search.value);
@@ -193,6 +230,8 @@ namespace AnatomyAtlas
             }
             RefreshSystemRows();
         }
+
+        public void RefreshSystems() => RefreshSystemRows();
 
         private void RefreshSystemRows()
         {
@@ -265,11 +304,22 @@ namespace AnatomyAtlas
             }
         }
 
+        /// <summary>Narrow screens (phones): sidebar becomes a drawer opened by the Menu button.</summary>
+        private void UpdateCompact()
+        {
+            bool compact = atlasRoot.resolvedStyle.width < 820f;
+            if (compact == atlasRoot.ClassListContains("compact")) return;
+            atlasRoot.EnableInClassList("compact", compact);
+            atlasRoot.RemoveFromClassList("sidebar-open");
+            toolbarState = -1;
+        }
+
         /// <summary>Shows a structure from the search results: makes its system visible and inspects it.</summary>
         public void Focus(SelectableStructure s)
         {
             if (s == null) return;
             search.Blur();
+            atlasRoot?.RemoveFromClassList("sidebar-open");
             if (systems != null)
             {
                 systems.SetVisible(s.BodySystem, true);
@@ -321,35 +371,52 @@ namespace AnatomyAtlas
 
         private void UpdateToolbar()
         {
-            int state = 0;
+            bool touch = PointerInput.IsTouchDevice;
+            int state = touch ? 16 : 0;
             if (inspect.IsInspecting)
-                state = 1 | (inspect.SectionActive ? 2 : 0) | (inspect.SelectedPart != null ? 4 : 0) | (inspect.HiddenPartCount > 0 ? 8 : 0);
+                state |= 1 | (inspect.SectionActive ? 2 : 0) | (inspect.SelectedPart != null ? 4 : 0) | (inspect.HiddenPartCount > 0 ? 8 : 0);
             if (state == toolbarState) return;
             toolbarState = state;
             toolbar.Clear();
 
             if (!inspect.IsInspecting)
             {
-                AddChip("WASD", "Move");
-                AddChip("Q / E", "Down / up");
-                AddChip("Right mouse", "Look around");
-                AddChip("Click", "Inspect");
-                AddChip("Ctrl+F", "Search");
+                if (touch)
+                {
+                    AddChip("Drag", "Rotate");
+                    AddChip("Pinch", "Zoom");
+                    AddChip("Two fingers", "Pan");
+                    AddChip("Tap", "Inspect");
+                }
+                else
+                {
+                    AddChip("Drag", "Rotate");
+                    AddChip("Right drag", "Pan");
+                    AddChip("Scroll", "Zoom");
+                    AddChip("WASD", "Move");
+                    AddChip("Click", "Inspect");
+                    AddChip("Ctrl+F", "Search");
+                }
                 return;
             }
 
             AddChip("Drag", "Rotate");
-            AddChip("Scroll", "Zoom");
-            AddChip("Click", "Select part");
-            AddTool("C", "Cross-section", inspect.SectionActive, inspect.ToggleSection);
+            AddChip(touch ? "Pinch" : "Scroll", "Zoom");
+            AddChip(touch ? "Tap" : "Click", "Select part");
+            AddTool(touch ? "" : "C", "Cross-section", inspect.SectionActive, inspect.ToggleSection);
             if (inspect.SectionActive)
             {
-                AddChip("Shift+Scroll", "Move cut");
-                AddTool("V", "Align cut to view", false, inspect.AlignSectionToView);
+                if (touch)
+                {
+                    AddTool("", "Cut −", false, () => inspect.NudgeSection(-0.01f));
+                    AddTool("", "Cut +", false, () => inspect.NudgeSection(0.01f));
+                }
+                else AddChip("Shift+Scroll", "Move cut");
+                AddTool(touch ? "" : "V", "Align cut", false, inspect.AlignSectionToView);
             }
-            if (inspect.SelectedPart != null) AddTool("H", "Hide part", false, inspect.HideSelectedPart);
-            if (inspect.HiddenPartCount > 0) AddTool("R", $"Show all ({inspect.HiddenPartCount})", false, inspect.ShowAllParts);
-            AddTool("Esc", "Back", false, inspect.End);
+            if (inspect.SelectedPart != null) AddTool(touch ? "" : "H", "Hide part", false, inspect.HideSelectedPart);
+            if (inspect.HiddenPartCount > 0) AddTool(touch ? "" : "R", $"Show all ({inspect.HiddenPartCount})", false, inspect.ShowAllParts);
+            AddTool(touch ? "" : "Esc", "Back", false, inspect.End);
         }
 
         private void AddChip(string key, string text)
@@ -370,11 +437,13 @@ namespace AnatomyAtlas
             var tool = new VisualElement();
             tool.AddToClassList("tool-button");
             tool.EnableInClassList("tool-button--active", active);
-            var k = new Label(key);
-            k.AddToClassList("chip-key");
-            var t = new Label(text);
-            tool.Add(k);
-            tool.Add(t);
+            if (!string.IsNullOrEmpty(key))
+            {
+                var k = new Label(key);
+                k.AddToClassList("chip-key");
+                tool.Add(k);
+            }
+            tool.Add(new Label(text));
             tool.RegisterCallback<ClickEvent>(_ => onClick());
             toolbar.Add(tool);
         }

@@ -18,12 +18,43 @@
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
+        <ui:Button name="menuButton" text="Menu" class="menu-button" />
         <ui:VisualElement name="infoCard" class="info-card hidden">
             <ui:Label name="breadcrumb" class="breadcrumb" />
             <ui:Label name="infoTitle" class="info-title" />
             <ui:ScrollView name="infoScroll" class="info-scroll">
                 <ui:Label name="infoBody" class="info-body" />
             </ui:ScrollView>
+        </ui:VisualElement>
+        <ui:Button name="chatButton" text="Ask AI" class="chat-button" />
+        <ui:VisualElement name="chatPanel" class="chat-panel hidden">
+            <ui:VisualElement class="chat-header">
+                <ui:Label text="AI anatomy tutor" class="chat-title" />
+                <ui:Button name="chatSettingsButton" text="Settings" class="chat-header-button" />
+                <ui:Button name="chatClearButton" text="Clear" class="chat-header-button" />
+                <ui:Button name="chatCloseButton" text="Close" class="chat-header-button" />
+            </ui:VisualElement>
+            <ui:VisualElement name="chatSettings" class="chat-settings hidden">
+                <ui:Label text="Provider" class="field-label" />
+                <ui:VisualElement name="chatProviders" class="provider-row" />
+                <ui:Label text="API key" class="field-label" />
+                <ui:TextField name="chatKeyField" class="chat-field" />
+                <ui:Label name="chatKeyHint" class="chat-note" />
+                <ui:Label text="Model" class="field-label" />
+                <ui:TextField name="chatModelField" class="chat-field" />
+                <ui:VisualElement name="chatRememberRow" class="remember-row">
+                    <ui:VisualElement class="system-check" />
+                    <ui:Label text="Remember the key on this device" class="remember-label" />
+                </ui:VisualElement>
+                <ui:Label text="Your key is only sent from this browser to the provider, but anyone with access to this browser could read it. Use a key with a spending limit, and untick Remember on shared computers." class="chat-note" />
+                <ui:Button name="chatSaveButton" text="Save" class="ghost-button chat-save" />
+            </ui:VisualElement>
+            <ui:ScrollView name="chatMessages" class="chat-messages" />
+            <ui:Label name="chatBusy" text="Thinking…" class="chat-busy hidden" />
+            <ui:VisualElement class="chat-input-row">
+                <ui:TextField name="chatInput" class="chat-field chat-input" />
+                <ui:Button name="chatSendButton" text="Send" class="chat-send" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="toolbar" class="toolbar" picking-mode="Ignore" />
         <ui:Label name="tooltip" class="tooltip hidden" picking-mode="Ignore" />
