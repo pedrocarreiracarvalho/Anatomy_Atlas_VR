@@ -8,7 +8,7 @@ body systems on and off, open any structure to read its definition, and cut orga
 No installation needed. Works best in a desktop browser (Chrome, Edge or Firefox); the first load can
 take a little while.
 
-![Whole body with the body systems panel](docs/images/overview.png)
+![Whole body with the body systems panel on the left](docs/images/overview.png)
 
 ## What you can do
 
@@ -21,7 +21,17 @@ take a little while.
 
 ![Muscular system](docs/images/muscular.png)
 
-![Cross-section of the heart with the anterior leaflet of the mitral valve selected](docs/images/heart-mitral-valve.png)
+**Inspecting the heart:** the coronary arteries and veins on the surface, and the same heart with the
+cross-section on, showing the chambers, valves and papillary muscles inside.
+
+<p>
+  <img src="docs/images/heart_before_cut.png" alt="Heart in inspect mode, with the coronary vessels" width="49%">
+  <img src="docs/images/heart-mitral-valve.png" alt="Cross-section of the heart showing the valves and papillary muscles" width="49%">
+</p>
+
+**Selecting parts inside an organ:** hovering over the brain highlights each gyrus and shows its name.
+
+![Brain with the left superior frontal gyrus highlighted](docs/images/brain_yellow_indication.png)
 
 ## How to use it
 
