@@ -1,109 +1,64 @@
-# Anatomy Atlas VR
+# Anatomy Atlas
 
-Interactive 3D anatomy atlas built in Unity (URP), starting as a desktop first-person app
-and designed so the same scene can later run in VR (OpenXR / Meta Quest).
+An interactive 3D atlas of the human body that runs in the browser: explore the whole body, switch
+body systems on and off, open any structure to read its definition, and cut organs open to see inside.
 
-## Features (v0.3)
-- Atlas-style interface (UI Toolkit): sidebar with search and body-system toggles, info card, context toolbar, hover tooltips
-- Free-fly first-person camera
-- The whole BodyParts3D model, is-a set (2234 meshes, ~1650 named structures: skeleton, ~400 muscle parts, vessels, organs, brain, nerves, eyes...), life-size and in anatomical position
-- **Body systems panel:** checkboxes to show/hide each system (skeletal, muscular, cardiovascular, respiratory, nervous, digestive, ...)
-- Hover to highlight an organ, click to inspect it: it flies in front of the camera, rotate by dragging, zoom with the scroll wheel
-- **Sub-structures:** in inspect mode, click individual parts (valves, papillary muscles, coronary arteries, gyri, bronchial tree...)
-- **Cross-section:** a cutting plane (custom URP shader) reveals the inside of the organ; hide parts to peel it layer by layer
-- Definitions for sub-structures from the UBERON anatomy ontology, matched automatically via FMA IDs and names
-- Parts coloured by tissue type (arteries, veins, valves, airways, bile ducts, white matter, CSF)
-- Input-agnostic `ISelectable` interface, so VR controllers can be added without rewriting the logic
+### ▶ [Open the atlas in your browser](https://pedrocarreiracarvalho.github.io/Anatomy_Atlas_VR/)
 
-## Getting started
-1. Open the project with Unity 6 (6000.5).
-2. **Placeholder scene:** menu **Anatomy Atlas → Create placeholder demo scene** builds `Assets/Scenes/AtlasDemo.unity`.
-3. **Real anatomy:** download from the [BodyParts3D download page](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html)
-   `isa_BP3D_4.0_obj_99.zip` (extract it), `isa_element_parts.txt` and `partof_element_parts.txt`, and place them in
-   `AnatomySource/BodyParts3D/` at the project root (outside `Assets`, so Unity doesn't import all ~2200 OBJ files). The is-a set contains every part-of file plus ~1000 more; the part-of table is only used to know which parts form the heart, lungs, brain, liver and pancreas.
-   Then run **Anatomy Atlas → Import BodyParts3D (whole body)**, which builds `Assets/Scenes/AtlasAnatomia.unity`.
-   It uses `Assets/Anatomy/Data/structures.json` (system, organ and tissue of every file, built by
-   `tools/build_structures.py`) and `Assets/Anatomy/Data/definitions.json`.
-4. Press **Play**.
+No installation needed. Works best in a desktop browser (Chrome, Edge or Firefox); the first load can
+take a little while.
+
+![Whole body with the body systems panel](docs/images/overview.png)
+
+## What you can do
+
+- **Explore the whole body**: more than 1,600 named structures, from the skeleton, muscles and blood vessels to the organs, brain, nerves and eyes, all life-size and in anatomical position.
+- **Show or hide body systems**: skeletal, muscular, cardiovascular, respiratory, nervous, digestive, urinary & reproductive, endocrine & lymphoid, sense organs and skin.
+- **Search** for any structure by name and jump straight to it.
+- **Inspect** a structure: it comes to the front so you can rotate it and zoom in, with its definition next to it.
+- **Select sub-structures** inside organs: heart valves, papillary muscles, coronary arteries, the gyri of the brain, the bronchial tree, and more.
+- **Cut organs open** with a cross-section that stays fixed to the organ while you turn it around, and hide parts to peel it layer by layer.
+
+![Muscular system](docs/images/muscular.png)
+
+![Cross-section of the heart with the anterior leaflet of the mitral valve selected](docs/images/heart-mitral-valve.png)
+
+## How to use it
+
+### Exploring
 
 | Action | Control |
 |---|---|
-| Move | WASD |
-| Down / up | Q / E |
-| Faster | Shift |
-| Look around | Hold right mouse button |
-| Inspect organ | Left click |
-| Rotate (inspect) | Drag with left mouse button |
-| Zoom (inspect) | Scroll wheel |
-| Select part (inspect) | Click without dragging |
-| Cross-section on/off | C |
-| Move the cut | Shift + scroll, or Up / Down arrows |
-| Re-align the cut with the view | V |
-| Hide selected part / show all | H / R |
-| Back | Esc |
-| Show/hide systems | Body systems list in the sidebar |
-| Search a structure | Ctrl+F or the search box, then click a result |
+| Move | `W` `A` `S` `D` |
+| Down / up | `Q` / `E` |
+| Move faster | Hold `Shift` |
+| Look around | Hold the right mouse button and move the mouse |
+| Show / hide a body system | Click it in the list on the left |
+| Search | `Ctrl+F`, or click the search box, then click a result |
+| Inspect a structure | Click it |
 
-## Web version
-Menu **Anatomy Atlas → Build for Web** builds the anatomy scene for the browser into `WebBuild/`
-(requires the *Web Build Support* module). It is published separately on the `gh-pages` branch, so the
-build files never bloat the main history:
+### Inspecting a structure
 
-```
-cd WebBuild
-git init
-git checkout -b gh-pages
-New-Item .nojekyll -ItemType File
-git add -A
-git commit -m "Web build"
-git remote add origin https://github.com/pedrocarreiracarvalho/Anatomy_Atlas_VR.git
-git push -f origin gh-pages
-```
-Then enable GitHub Pages (Settings → Pages → Deploy from a branch → `gh-pages` / root).
+| Action | Control |
+|---|---|
+| Rotate | Drag with the left mouse button |
+| Zoom | Mouse wheel |
+| Select a part (inside organs) | Click it without dragging |
+| Cross-section on / off | `C` |
+| Move the cut | `Shift` + mouse wheel, or `↑` / `↓` |
+| New cut facing the current view | `V` |
+| Hide the selected part / show all parts | `H` / `R` |
+| Back to the whole body | `Esc` |
 
-## Definitions (UBERON)
-`Assets/Anatomy/Data/definitions.json` is generated by `tools/build_definitions.py` from
-[uberon-basic.obo](https://github.com/obophenotype/uberon/releases) and an index of the BodyParts3D files.
-Each structure is matched by FMA cross-reference, by name (ignoring left/right), by its general type
-(e.g. a segmental branch → "pulmonary artery") or by the structure it belongs to. The last two are shown in
-the app as "About the X: ...", so they are never presented as the definition of the part itself.
-
-## Roadmap
-- [x] Real organ meshes imported from BodyParts3D (brain, lungs, heart, liver, stomach, kidneys)
-- [x] Whole body, grouped by system
-- [x] Sub-structure selection and cross-section
-- [x] Toggle body systems on/off
-- [ ] Exploded view
-- [x] Automatic definitions from UBERON
-- [ ] Histology slides linked to the cross-section
-- [ ] Quiz mode ("click on the left kidney")
-- [ ] WebGL build playable in the browser
-- [ ] VR support (XR Interaction Toolkit)
-
-## Structure
-```
-Assets/Scripts/
-  ISelectable.cs            input-agnostic contract for selectable structures
-  SelectableStructure.cs    data + highlight for one anatomical structure
-  FirstPersonController.cs  desktop camera movement
-  InteractionRaycaster.cs   mouse hover/click on organs and parts + HUD
-  InspectMode.cs            bring an organ to the camera, rotate, zoom, cut, hide parts
-  SystemToggles.cs          body systems and their visibility
-  AtlasLook.cs              dark studio background, fill and rim light
-Assets/UI/Atlas/            AtlasUI.uxml / .uss / .cs: the atlas interface (UI Toolkit)
-  Editor/AtlasSceneSetup.cs    builds the placeholder demo scene + shared scene helpers
-Assets/Shaders/SectionLit.shader  URP lit shader with a global cross-section plane
-Assets/Scripts/Editor/WebBuild.cs  "Build for Web" menu (Brotli + decompression fallback for GitHub Pages)
-tools/build_structures.py   assigns every BodyParts3D file to a system, organ and tissue type
-tools/build_definitions.py  builds the UBERON definitions file
-Assets/Scripts/Editor/BodyParts3DImporter.cs  imports organs + sub-structures from BodyParts3D, builds the anatomy scene
-```
+The same actions are also available as buttons in the bar at the bottom of the screen.
 
 ## Credits
-Anatomical models: **BodyParts3D**, © The Database Center for Life Science, licensed under
-[CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
-([license](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html)). Meshes were merged per organ,
-rescaled and re-oriented for Unity.
 
-Definitions: **UBERON** anatomy ontology, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
-([obophenotype/uberon](https://github.com/obophenotype/uberon)). Source tags were removed from the definition texts.
+- Anatomical models: **BodyParts3D**, © The Database Center for Life Science, licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+  ([license](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html)). The meshes were merged,
+  rescaled and re-oriented for this atlas.
+- Definitions: **UBERON** anatomy ontology ([obophenotype/uberon](https://github.com/obophenotype/uberon)),
+  licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Source tags were removed from the texts.
+
+Built with Unity 6 (URP, UI Toolkit).

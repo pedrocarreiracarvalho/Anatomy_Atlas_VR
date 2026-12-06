@@ -47,6 +47,10 @@ namespace AnatomyAtlas.EditorTools
             BuildReport report = BuildPipeline.BuildPlayer(options);
             if (report.summary.result == BuildResult.Succeeded)
             {
+                // Burst writes debug information next to the build: it must not be published
+                foreach (var dir in Directory.GetDirectories(outDir, "*_DoNotShip"))
+                    Directory.Delete(dir, true);
+
                 Debug.Log($"[Anatomy Atlas] Web build OK: {outDir} ({report.summary.totalSize / (1024 * 1024)} MB)");
                 EditorUtility.RevealInFinder(Path.Combine(outDir, "index.html"));
             }
