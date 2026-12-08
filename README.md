@@ -8,7 +8,7 @@ body systems on and off, open any structure to read its definition, and cut orga
 No installation needed. Works in desktop browsers (Chrome, Edge, Firefox) and on phones and tablets
 with touch controls; the first load can take a little while.
 
-![Whole body with the body systems panel on the left](docs/images/overview.png)
+![Demo: rotating the body, opening the heart and cutting it open](docs/images/atlas-demo.gif)
 
 ## What you can do
 
@@ -19,6 +19,8 @@ with touch controls; the first load can take a little while.
 - **Select sub-structures** inside organs: heart valves, papillary muscles, coronary arteries, the gyri of the brain, the bronchial tree, and more.
 - **Cut organs open** with a cross-section that stays fixed to the organ while you turn it around, and hide parts to peel it layer by layer.
 - **Ask the AI tutor** (with a free Google Gemini API key): it answers anatomy questions and shows what it explains, opening, highlighting and cutting structures in the 3D model.
+
+![Whole body with the body systems panel on the left](docs/images/overview.png)
 
 ![Muscular system](docs/images/muscular.png)
 
@@ -81,6 +83,36 @@ for example to `gemini-flash-latest` for more detailed answers.
 - The free tier has rate limits (a question can use several requests), and on the free tier prompts
   may be used to improve Google's products.
 - The tutor is for learning anatomy, not for medical advice.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["BodyParts3D<br/>2,234 OBJ meshes"] --> C["tools/build_structures.py<br/>system · organ · tissue<br/>for every mesh"]
+    B["UBERON ontology"] --> D["tools/build_definitions.py<br/>definitions matched via<br/>FMA IDs and names"]
+    A --> E["Unity editor importer<br/>merge parts · mm → m · Z-up → Y-up<br/>fix triangle winding"]
+    C --> E
+    D --> E
+    E --> F["Unity scene (URP)<br/>cross-section shader<br/>UI Toolkit interface"]
+    F --> G["WebGL build<br/>GitHub Pages"]
+    G <-->|"tool calls:<br/>search · show · highlight<br/>systems · cross-section"| H["Google Gemini API<br/>(user's own key)"]
+```
+
+- **Data pipeline (Python).** Each BodyParts3D mesh is assigned a body system, an organ and a tissue type,
+  combining the dataset's part-of and is-a hierarchies with name rules. Definitions come from UBERON,
+  matched through FMA cross-references and names. When only a more general definition exists, the app
+  labels it as such ("About the …").
+- **Importer (Unity editor script).** Reads the raw OBJ files, merges the pieces of each structure, converts
+  millimetres/Z-up to metres/Y-up, fixes the triangle winding, and builds the scene with one object per
+  structure, grouped by system.
+- **Rendering.** A custom URP shader cuts every mesh with a plane stored in the organ's own space, so the cut
+  turns with the organ. The inside of the cut is drawn darker, as the cut surface.
+- **Interaction.** Orbit camera for mouse and touch, raycast picking with organ → part hierarchy, and a
+  responsive UI Toolkit interface (search, body systems, info card, inspect toolbar).
+- **AI tutor.** The browser calls the Gemini API directly with the user's key. The model gets the current
+  atlas state with each question and acts on the scene through function calling.
+- **Web build.** A menu item builds the WebGL version (Brotli + decompression fallback for GitHub Pages)
+  and makes it fill the browser window.
 
 ## Credits
 
